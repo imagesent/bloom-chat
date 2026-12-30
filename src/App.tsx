@@ -31,12 +31,21 @@ function App() {
   const [error, setError] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
-    return localStorage.getItem('bloom-theme') === 'dark' ? 'dark' : 'light'
+    try {
+      return window.localStorage.getItem('bloom-theme') === 'dark' ? 'dark' : 'light'
+    } catch (storageError) {
+      console.warn('Bloom could not read the saved theme preference:', storageError)
+      return 'light'
+    }
   })
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
-    localStorage.setItem('bloom-theme', theme)
+    try {
+      window.localStorage.setItem('bloom-theme', theme)
+    } catch (storageError) {
+      console.warn('Bloom could not save the theme preference:', storageError)
+    }
   }, [theme])
 
   useEffect(() => {
