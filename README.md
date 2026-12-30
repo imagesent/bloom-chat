@@ -97,7 +97,7 @@ Versions pinned from the current npm registry when this phase was created: React
 
 ## Installable mobile app (PWA)
 
-Bloom is being built as an installable Progressive Web App, not as a native APK or App Store app. The Vite PWA plugin creates a web manifest and service worker during production builds; the Bloom icon assets support Android and iPhone home-screen installation. Its offline cache is only the app shell and static assets: sign-in and future messaging still need an internet connection.
+Bloom is being built as an installable Progressive Web App, not as a native APK or App Store app. The Vite PWA plugin creates a web manifest and service worker during production builds; the Bloom icon assets support Android and iPhone home-screen installation. Its offline cache is only the app shell and static assets: sign-in and future messaging still need an internet connection. New releases update automatically and reload open Bloom tabs; this keeps stale service-worker caches from leaving the app on an old build.
 
 To try the built PWA locally on your computer:
 
