@@ -44,7 +44,7 @@ The app is designed around the free tiers. As checked against the providers' off
    ```
 
 7. In the Supabase dashboard, open **SQL Editor → New query**. Open `supabase/migrations/202612300001_initial_profiles.sql` in VS Code, copy all of it, paste it into the SQL Editor, and click **Run**. This creates the profile table, signup trigger, and row-level policies.
-8. For local email confirmation, open **Authentication → URL Configuration** in Supabase and add `http://localhost:5173` to **Redirect URLs**. In the email provider settings, keep **Confirm email** enabled.
+8. In Supabase, open **Authentication → URL Configuration**. Set **Site URL** to `https://bloom-chat.yuziro42.workers.dev` and add that same URL under **Redirect URLs**. Also add `http://localhost:5173` there only if you will test locally. Keep **Confirm email** enabled under the email provider settings. Bloom asks Supabase to return the confirmation link to the same origin where sign-up started, so people signing up on the live site return to the live site.
 9. Back in the VS Code terminal, type `npm.cmd run dev` and press **Enter**. Open the printed local URL (usually `http://localhost:5173`) in your browser.
 10. Create an account with an email address belonging to a member of the Supabase organization while using Supabase's built-in mailer. Confirm the email from your inbox, then sign in. The built-in mailer is limited as described above; configure a free custom SMTP provider before testing with unrelated addresses or inviting people.
 
@@ -80,7 +80,7 @@ The existing URL from the deployment log (`*.workers.dev`) is a Cloudflare Worke
 1. In Cloudflare, select **Workers & Pages → Create → Pages → Connect to Git**. Choose the GitHub repository and authorize it if prompted. Make sure the new project says **Pages**, not **Worker**.
 2. Set **Build command** to `npm run build` and **Build output directory** to `dist`.
 3. In the Pages project's **Settings → Environment variables**, add `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` for both Production and Preview. These are public client configuration values; never use a `VITE_` prefix for server secrets.
-4. Deploy. Copy the `*.pages.dev` address, then add it under Supabase **Authentication → URL Configuration → Redirect URLs**. Set the Supabase **Site URL** to your production Pages URL.
+4. Deploy. Copy the `*.pages.dev` address, then replace the production **Site URL** and add the new URL under Supabase **Authentication → URL Configuration → Redirect URLs**. The app already requests confirmation redirects to the origin where sign-up began.
 5. Test sign-up and password reset on the deployed URL. The Supabase built-in mailer still only sends to authorized team addresses.
 
 Do not run `npx wrangler deploy` for the Pages project. Cloudflare Pages Free currently allows 500 builds/month and 20,000 files per site: [Pages limits](https://developers.cloudflare.com/pages/platform/limits/).
