@@ -356,8 +356,9 @@ a { color: inherit; text-decoration: none; }
   .conversation-header-note, .realtime-indicator { display: none; }
 }
 @media (max-width: 650px) {
-  .chat-app { min-height: 100svh; padding: 10px 10px 6px; }
+  .chat-app { height: 100svh; height: 100dvh; min-height: 0; overflow: hidden; padding: 10px 10px 6px; }
   .chat-topbar { min-height: unset; grid-template-columns: 1fr auto; gap: 10px; margin-bottom: 10px; }
+  .chat-topbar, .chat-footer { flex: 0 0 auto; }
   .chat-brand .brand-name { font-size: 24px; }
   .chat-nav { grid-column: 1 / -1; grid-row: 2; justify-self: stretch; justify-content: center; }
   .chat-nav button { flex: 1; justify-content: center; min-height: 36px; padding: 0 9px; font-size: 10px; }
@@ -366,16 +367,17 @@ a { color: inherit; text-decoration: none; }
   .account-chip { font-size: 0; }
   .account-chip .chat-avatar { width: 30px; height: 30px; }
   .signout-link { font-size: 10px; }
-  .chat-workspace, .chat-workspace-single { min-height: calc(100svh - 111px); grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .conversation-list { padding: 18px 13px 13px; border-radius: 18px; }
+  .chat-workspace, .chat-workspace-single { min-height: 0; grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .chat-workspace-list .chat-main { display: none; }
+  .conversation-list { min-height: 0; padding: 18px 13px 13px; border-radius: 18px; }
   .chat-workspace-open .conversation-list-mobile-hidden { display: none; }
   .chat-workspace-open .chat-main { display: flex; }
-  .chat-main { min-height: calc(100svh - 111px); border-radius: 18px; }
+  .chat-main { min-height: 0; border-radius: 18px; }
   .conversation-header { min-height: 65px; gap: 9px; padding: 10px 12px; }
   .conversation-header .chat-avatar { width: 37px; height: 37px; }
   .conversation-header h2 { font-size: 16px; }
   .mobile-back { display: inline-grid; place-items: center; flex: 0 0 auto; }
-  .message-scroll { padding: 18px 12px; }
+  .message-scroll { min-height: 0; padding: 18px 12px; }
   .message-row { max-width: 90%; }
   .message-composer { margin: 0 9px 9px; }
   .composer-hint { font-size: 7px; }

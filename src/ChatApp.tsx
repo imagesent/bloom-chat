@@ -726,7 +726,7 @@ function ChatApp({
         </div>
       </header>
 
-      <div className={`chat-workspace ${view !== 'chats' ? 'chat-workspace-single' : ''} ${view === 'chats' && activeConversation ? 'chat-workspace-open' : ''}`}>
+      <div className={`chat-workspace ${view !== 'chats' ? 'chat-workspace-single' : ''} ${view === 'chats' && activeConversation ? 'chat-workspace-open' : ''} ${view === 'chats' && !activeConversation ? 'chat-workspace-list' : ''}`}>
         {view === 'chats' && (
           <aside className={`conversation-list ${activeConversation ? 'conversation-list-mobile-hidden' : ''}`} aria-label="Your chats">
             <div className="conversation-list-heading">
