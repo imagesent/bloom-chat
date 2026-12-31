@@ -132,6 +132,7 @@ function ChatApp({
   const [realtimeStatus, setRealtimeStatus] = useState('CONNECTING')
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const pendingMessageRef = useRef<{ body: string; clientId: string } | null>(null)
+  const conversationsRef = useRef<Conversation[]>([])
 
   const loadProfile = useCallback(async () => {
     if (!supabase) throw new Error('Supabase is not configured.')
@@ -175,6 +176,7 @@ function ChatApp({
     const nextConversations = (conversationResult.data ?? []) as Conversation[]
     const nextBlockedUsers = (blockResult.data ?? []).map((row) => row.blocked_id)
     setFriendships(nextFriendships)
+    conversationsRef.current = nextConversations
     setConversations(nextConversations)
     setBlockedUsers(nextBlockedUsers)
 
@@ -242,6 +244,9 @@ function ChatApp({
       })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (payload) => {
         const newMessage = payload.new as Message
+        if (!conversationsRef.current.some((conversation) => conversation.id === newMessage.conversation_id)) {
+          void loadSocialData().catch((caught: unknown) => setError(getErrorMessage(caught)))
+        }
         setLatestMessages((current) => ({ ...current, [newMessage.conversation_id]: newMessage }))
         setConversations((current) => current
           .map((conversation) => conversation.id === newMessage.conversation_id
