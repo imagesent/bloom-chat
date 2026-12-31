@@ -8,7 +8,6 @@ type FriendshipStatus = 'pending' | 'accepted' | 'declined'
 
 type Profile = {
   id: string
-  display_name: string
   username: string | null
   avatar_url: string | null
   bio: string
@@ -49,7 +48,6 @@ type ChatAppProps = {
 }
 
 type ProfileDraft = {
-  displayName: string
   username: string
   bio: string
 }
@@ -64,16 +62,16 @@ function getErrorMessage(error: unknown): string {
       (typeof message === 'string' &&
         /friendships|conversations|messages|blocks|send_friend_request|respond_friend_request|cancel_friend_request|remove_friend|block_user|unblock_user|get_or_create_direct_conversation/i.test(message))
     ) {
-      return 'Chat setup is not installed yet. Run the new friends-and-chat SQL migration from the README in Supabase, then reload Bloom.'
+      return 'Chat setup is not installed yet. Follow the Supabase steps in the README, then reload Tropas.'
     }
     if (typeof message === 'string') return message
   }
-  return 'Bloom could not complete that action. Check your connection and try again.'
+  return 'That did not work. Check your connection and try again.'
 }
 
 function initials(name: string | null | undefined): string {
   const words = (name ?? '').trim().split(/\s+/).filter(Boolean)
-  return words.slice(0, 2).map((word) => word[0]?.toUpperCase() ?? '').join('') || '✿'
+  return words.slice(0, 2).map((word) => word[0]?.toUpperCase() ?? '').join('') || 'T'
 }
 
 function formatTime(value: string): string {
@@ -106,7 +104,6 @@ function ChatApp({
   const userId = session.user.id
   const [profile, setProfile] = useState<Profile | null>(null)
   const [profileDraft, setProfileDraft] = useState<ProfileDraft>({
-    displayName: '',
     username: '',
     bio: '',
   })
@@ -138,14 +135,13 @@ function ChatApp({
     if (!supabase) throw new Error('Supabase is not configured.')
     const { data, error: profileError } = await supabase
       .from('profiles')
-      .select('id,display_name,username,avatar_url,bio')
+      .select('id,username,avatar_url,bio')
       .eq('id', userId)
       .maybeSingle()
     if (profileError) throw profileError
-    if (!data) throw new Error('Your Bloom profile could not be found. Sign out and sign in again.')
+    if (!data) throw new Error('Your profile could not be found. Sign out and sign in again.')
     setProfile(data as Profile)
     setProfileDraft({
-      displayName: data.display_name ?? '',
       username: data.username ?? '',
       bio: data.bio ?? '',
     })
@@ -191,7 +187,7 @@ function ChatApp({
     if (peerIds.size > 0) {
       const { data: peerProfiles, error: peersError } = await supabase
         .from('profiles')
-        .select('id,display_name,username,avatar_url,bio')
+        .select('id,username,avatar_url,bio')
         .in('id', [...peerIds])
       if (peersError) throw peersError
       for (const peerProfile of (peerProfiles ?? []) as Profile[]) profileMap[peerProfile.id] = peerProfile
@@ -238,7 +234,7 @@ function ChatApp({
     const client = supabase
     if (!client || loading || !profile?.username) return
     const channel = client
-      .channel(`bloom-space:${userId}`)
+      .channel(`tropas-space:${userId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'friendships' }, () => {
         void loadSocialData().catch((caught: unknown) => setError(getErrorMessage(caught)))
       })
@@ -338,13 +334,13 @@ function ChatApp({
     try {
       const { data, error: searchError } = await supabase
         .from('profiles')
-        .select('id,display_name,username,avatar_url,bio')
+        .select('id,username,avatar_url,bio')
         .ilike('username', `%${term}%`)
         .neq('id', userId)
         .limit(12)
       if (searchError) throw searchError
       setSearchResults((data ?? []) as Profile[])
-      if (!data?.length) setSearchMessage('No Bloom members found with that username yet.')
+      if (!data?.length) setSearchMessage('No users found. Check the username and try again.')
     } catch (caught) {
       setError(getErrorMessage(caught))
     } finally {
@@ -464,7 +460,7 @@ function ChatApp({
         { target_user_id: targetId },
       )
       if (conversationError) throw conversationError
-      if (!data) throw new Error('Bloom could not open this conversation. Please try again.')
+      if (!data) throw new Error('Could not open this conversation. Please try again.')
       const conversationId = data as string
       await loadSocialData()
       setActiveConversationId(conversationId)
@@ -496,7 +492,7 @@ function ChatApp({
       })
       if (sendError) throw sendError
       const sentMessage = Array.isArray(data) ? data[0] as Message | undefined : undefined
-      if (!sentMessage) throw new Error('Bloom did not confirm that message. Try sending it again.')
+      if (!sentMessage) throw new Error('Message was not confirmed. Try sending it again.')
       setMessages((current) => current.some((message) => message.id === sentMessage.id)
         ? current
         : [...current, sentMessage])
@@ -518,13 +514,8 @@ function ChatApp({
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!supabase) return
-    const displayName = profileDraft.displayName.trim()
     const username = profileDraft.username.trim().replace(/^@/, '').toLowerCase()
     const bio = profileDraft.bio.trim()
-    if (!displayName || displayName.length > 80) {
-      setError('Your display name must be between 1 and 80 characters.')
-      return
-    }
     if (!/^[a-z0-9_]{3,24}$/.test(username)) {
       setError('Usernames must be 3–24 letters, numbers, or underscores.')
       return
@@ -538,13 +529,13 @@ function ChatApp({
     try {
       const { data, error: profileError } = await supabase
         .from('profiles')
-        .update({ display_name: displayName, username, bio })
+        .update({ display_name: username, username, bio })
         .eq('id', userId)
-        .select('id,display_name,username,avatar_url,bio')
+        .select('id,username,avatar_url,bio')
         .single()
       if (profileError) throw profileError
       setProfile(data as Profile)
-      setProfileDraft({ displayName, username, bio })
+      setProfileDraft({ username, bio })
       setView('chats')
     } catch (caught) {
       const message = getErrorMessage(caught)
@@ -608,10 +599,9 @@ function ChatApp({
     const isBlocked = blockedUsers.includes(person.id)
     return (
       <article className="person-card" key={person.id}>
-        <Avatar name={person.display_name || person.username || ''} />
+        <Avatar name={person.username || ''} />
         <div className="person-info">
-          <strong>{person.display_name || person.username}</strong>
-          <span>@{person.username}</span>
+          <strong>@{person.username}</strong>
           {subtitle && <small>{subtitle}</small>}
           {person.bio && <p>{person.bio}</p>}
         </div>
@@ -633,8 +623,8 @@ function ChatApp({
   if (loading) {
     return (
       <main className="chat-loading">
-        <div className="chat-loading-mark">✿</div>
-        <p>Opening your Bloom space…</p>
+        <div className="chat-loading-mark">T</div>
+        <p>Opening Tropas…</p>
         <div className="chat-loading-bar" />
       </main>
     )
@@ -644,21 +634,13 @@ function ChatApp({
     return (
       <main className="profile-setup-page">
         <section className="profile-setup-card">
-          <div className="welcome-flower"><span aria-hidden="true">✿</span></div>
-          <p className="eyebrow">LET’S MAKE THIS OURS</p>
-          <h1>Choose your Bloom name.</h1>
-          <p className="setup-copy">Your username helps friends find you. Your email stays private.</p>
+          <div className="tropas-emblem" aria-hidden="true">T</div>
+          <p className="eyebrow">YOUR PROFILE</p>
+          <h1>Set up your profile.</h1>
+          <p className="setup-copy">Choose a username friends can find. Your email stays private.</p>
           {passwordUpdated && <p className="form-message form-success" role="status">Your password has been updated.</p>}
           {error && <p className="form-message form-error" role="alert">{error}</p>}
           <form className="profile-form" onSubmit={(event) => void saveProfile(event)}>
-            <label htmlFor="profile-display-name">Display name</label>
-            <input
-              id="profile-display-name"
-              maxLength={80}
-              value={profileDraft.displayName}
-              onChange={(event) => setProfileDraft((draft) => ({ ...draft, displayName: event.target.value }))}
-              required
-            />
             <label htmlFor="profile-username">Username</label>
             <div className="username-input"><span>@</span><input
               id="profile-username"
@@ -677,10 +659,10 @@ function ChatApp({
               rows={3}
               value={profileDraft.bio}
               onChange={(event) => setProfileDraft((draft) => ({ ...draft, bio: event.target.value }))}
-              placeholder="The little things you love…"
+              placeholder="A line about you"
             />
             <button className="primary-button" type="submit" disabled={savingProfile}>
-              <span>{savingProfile ? 'Saving your profile…' : 'Save and open Bloom'}</span><span aria-hidden="true">↗</span>
+              <span>{savingProfile ? 'Saving…' : 'Save profile'}</span><span aria-hidden="true">↗</span>
             </button>
           </form>
           <button className="setup-signout" type="button" onClick={() => void onSignOut()} disabled={signOutBusy}>
@@ -694,9 +676,9 @@ function ChatApp({
   return (
     <main className="chat-app">
       <header className="chat-topbar">
-        <a className="brand-lockup chat-brand" href="/" aria-label="Bloom home">
-          <span className="bloom-mark bloom-mark-small" aria-hidden="true">✿</span>
-          <span className="brand-name">bloom</span>
+        <a className="brand-lockup chat-brand" href="/" aria-label="Tropas home">
+        <span className="tropas-mark-letter tropas-mark-small" aria-hidden="true">T</span>
+        <span className="brand-name">tropas</span>
         </a>
         <nav className="chat-nav" aria-label="Main navigation">
           <button className={view === 'chats' ? 'active' : ''} type="button" onClick={() => setView('chats')}>
@@ -717,7 +699,7 @@ function ChatApp({
             {theme === 'light' ? '☾' : '☀'}
           </button>
           <button className="account-chip" type="button" onClick={() => setView('profile')} aria-label="Open your profile">
-            <Avatar name={profile.display_name || profile.username} />
+            <Avatar name={profile.username || ''} />
             <span>@{profile.username}</span>
           </button>
           <button className="signout-link" type="button" onClick={() => void onSignOut()} disabled={signOutBusy}>
@@ -731,7 +713,7 @@ function ChatApp({
           <aside className={`conversation-list ${activeConversation ? 'conversation-list-mobile-hidden' : ''}`} aria-label="Your chats">
             <div className="conversation-list-heading">
               <div>
-                <p className="eyebrow">YOUR LITTLE CORNER</p>
+                <p className="eyebrow">CHATS</p>
                 <h1>Messages</h1>
               </div>
               <button className="new-chat-button" type="button" onClick={() => setView('people')} aria-label="Find a friend to chat with">＋</button>
@@ -741,8 +723,8 @@ function ChatApp({
             {conversations.length === 0 ? (
               <div className="conversation-empty">
                 <span aria-hidden="true">✿</span>
-                <strong>Your chats will bloom here.</strong>
-                <p>Add a friend, then start your first conversation.</p>
+                <strong>No chats yet.</strong>
+                <p>Find someone to start a conversation.</p>
                 <button className="people-primary" type="button" onClick={() => setView('people')}>Find people</button>
               </div>
             ) : (
@@ -751,7 +733,7 @@ function ChatApp({
                   const peerId = getPeerId(conversation, userId)
                   const peer = profiles[peerId]
                   const lastMessage = latestMessages[conversation.id]
-                  const name = peer?.display_name || peer?.username || 'Bloom friend'
+                  const name = peer?.username || 'Friend'
                   return (
                     <button
                       className={`conversation-item ${activeConversationId === conversation.id ? 'selected' : ''}`}
@@ -761,7 +743,7 @@ function ChatApp({
                     >
                       <Avatar name={name} />
                       <span className="conversation-item-copy">
-                        <span className="conversation-item-top"><strong>{name}</strong><time>{lastMessage ? formatConversationTime(lastMessage.created_at) : ''}</time></span>
+                        <span className="conversation-item-top"><strong>@{name}</strong><time>{lastMessage ? formatConversationTime(lastMessage.created_at) : ''}</time></span>
                         <span className="conversation-preview">{lastMessage?.body ?? `@${peer?.username ?? 'friend'}`}</span>
                       </span>
                     </button>
@@ -777,9 +759,9 @@ function ChatApp({
             <>
               <header className="conversation-header">
                 <button className="mobile-back" type="button" onClick={() => setActiveConversationId(null)} aria-label="Back to chats">←</button>
-                <Avatar name={activePeer.display_name || activePeer.username || 'Bloom friend'} />
-                <div><h2>{activePeer.display_name || activePeer.username || 'Bloom friend'}</h2><p>{activePeer.username ? `@${activePeer.username}` : ''}</p></div>
-                <span className="conversation-header-note">A little space for you two</span>
+                <Avatar name={activePeer.username || 'Friend'} />
+                <div><h2>@{activePeer.username || 'friend'}</h2></div>
+                <span className="conversation-header-note">Private chat</span>
               </header>
               <div className="message-scroll" aria-live="polite">
                 {loadingMessages ? (
@@ -788,14 +770,14 @@ function ChatApp({
                   <p className="chat-alert" role="alert">{messageError}</p>
                 ) : messages.length === 0 ? (
                   <div className="message-empty">
-                    <span aria-hidden="true">✧</span>
-                    <strong>This is your little corner.</strong>
-                    <p>Send a hello to start the conversation.</p>
+                    <span aria-hidden="true">✦</span>
+                    <strong>No messages yet.</strong>
+                    <p>Say hello to start chatting.</p>
                   </div>
                 ) : (
                   messages.map((message) => (
                     <article className={`message-row ${message.sender_id === userId ? 'message-own' : ''}`} key={message.id}>
-                      {message.sender_id !== userId && <Avatar name={activePeer.display_name || activePeer.username || 'Bloom friend'} className="message-avatar" />}
+                      {message.sender_id !== userId && <Avatar name={activePeer.username || 'Friend'} className="message-avatar" />}
                       <div className="message-bubble">
                         <p>{message.body}</p>
                         <time dateTime={message.created_at}>{formatTime(message.created_at)}</time>
@@ -809,7 +791,7 @@ function ChatApp({
               <form className="message-composer" onSubmit={(event) => void sendMessage(event)}>
                 <textarea
                   aria-label="Write a message"
-                  placeholder={`Write to ${activePeer.display_name || activePeer.username || 'your friend'}…`}
+                  placeholder={`Write to @${activePeer.username || 'your friend'}…`}
                   value={draftMessage}
                   maxLength={4000}
                   rows={1}
@@ -829,20 +811,29 @@ function ChatApp({
 
           {view === 'chats' && !activeConversation && (
             <div className="chat-welcome">
-              <div className="welcome-flower"><span aria-hidden="true">✿</span></div>
-              <p className="eyebrow">LITTLE MOMENTS, CLOSER</p>
-              <h2>Good things grow<br /><span>when shared.</span></h2>
-              <p>Choose a conversation or find your people to start a new one.</p>
-              <button className="people-primary" type="button" onClick={() => setView('people')}>Find a friend</button>
+              <img className="chat-welcome-meme" src="/lego-doge-meme.jpg" alt="A real LEGO Doge meme photo." />
+              <p className="chat-welcome-caption" aria-label="Wow, much chat, very online">WOW. MUCH CHAT. VERY ONLINE.</p>
+            <a
+              className="chat-welcome-credit"
+              href="https://www.flickr.com/photos/14691188@N02/21527966829"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Photo: Ochre Jelly · Public Domain Mark 1.0
+            </a>
+              <p className="eyebrow">TROPAS</p>
+              <h2>Group chat<br /><span>is alive.</span></h2>
+              <p>Choose a chat or find your people.</p>
+              <button className="people-primary" type="button" onClick={() => setView('people')}>Find people</button>
             </div>
           )}
 
           {view === 'people' && (
             <section className="people-view">
               <div className="people-heading">
-                <p className="eyebrow">YOUR PEOPLE</p>
-                <h1>Find your friends.</h1>
-                <p>Search by Bloom username. Email addresses stay private.</p>
+                <p className="eyebrow">PEOPLE</p>
+                <h1>Find people.</h1>
+                <p>Search by username. Emails stay private.</p>
               </div>
               {error && <p className="chat-alert" role="alert">{error}</p>}
               <form className="people-search" onSubmit={(event) => void searchPeople(event)}>
@@ -904,7 +895,7 @@ function ChatApp({
                 </div>
               )}
               {searchResults.length === 0 && incomingRequests.length === 0 && outgoingRequests.length === 0 && blockedUsers.length === 0 && acceptedFriendships.length === 0 && (
-                <div className="people-empty"><span aria-hidden="true">♡</span><strong>Your people are one username away.</strong><p>Search for a friend’s Bloom username to send a request.</p></div>
+                <div className="people-empty"><span aria-hidden="true">＋</span><strong>No people yet.</strong><p>Search a username to connect.</p></div>
               )}
             </section>
           )}
@@ -912,20 +903,12 @@ function ChatApp({
           {view === 'profile' && (
             <section className="people-view profile-view">
               <div className="people-heading">
-                <p className="eyebrow">YOUR BLOOM PROFILE</p>
-                <h1>A little about you.</h1>
-                <p>Your username is how friends can find you. Your email is never shown in search.</p>
+                <p className="eyebrow">PROFILE</p>
+                <h1>Your profile.</h1>
+                <p>Your username helps friends find you. Your email stays private.</p>
               </div>
               {error && <p className="chat-alert" role="alert">{error}</p>}
               <form className="profile-form profile-form-panel" onSubmit={(event) => void saveProfile(event)}>
-                <label htmlFor="edit-display-name">Display name</label>
-                <input
-                  id="edit-display-name"
-                  maxLength={80}
-                  value={profileDraft.displayName}
-                  onChange={(event) => setProfileDraft((draft) => ({ ...draft, displayName: event.target.value }))}
-                  required
-                />
                 <label htmlFor="edit-username">Username</label>
                 <div className="username-input"><span>@</span><input
                   id="edit-username"
@@ -944,7 +927,7 @@ function ChatApp({
                   rows={4}
                   value={profileDraft.bio}
                   onChange={(event) => setProfileDraft((draft) => ({ ...draft, bio: event.target.value }))}
-                  placeholder="The little things you love…"
+                  placeholder="A line about you"
                 />
                 <button className="people-primary" type="submit" disabled={savingProfile}>
                   {savingProfile ? 'Saving…' : 'Save profile'}
@@ -958,7 +941,7 @@ function ChatApp({
           )}
         </section>
       </div>
-      <footer className="chat-footer">Made for the little moments that matter <span>✿</span></footer>
+      <footer className="chat-footer">Tropas · your crew, in one place.</footer>
     </main>
   )
 }

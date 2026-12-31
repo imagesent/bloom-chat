@@ -5,15 +5,12 @@ import { isSupabaseConfigured, supabase } from './lib/supabase'
 
 type AuthMode = 'login' | 'signup' | 'reset'
 
-function BloomMark({ small = false }: { small?: boolean }) {
+function TropasMark({ small = false }: { small?: boolean }) {
   return (
-    <span className={`bloom-mark${small ? ' bloom-mark-small' : ''}`} aria-hidden="true">
-      <svg viewBox="0 0 40 40" fill="none">
-        <path d="M20 20c-9-1-12-7-8-11 4-4 10-1 8 11Z" fill="currentColor" />
-        <path d="M20 20c1-9 7-12 11-8 4 4 1 10-11 8Z" fill="currentColor" opacity=".8" />
-        <path d="M20 20c9 1 12 7 8 11-4 4-10 1-8-11Z" fill="currentColor" opacity=".65" />
-        <path d="M20 20c-1 9-7 12-11 8-4-4-1-10 11-8Z" fill="currentColor" opacity=".88" />
-        <circle cx="20" cy="20" r="3.1" fill="#fffaf4" />
+    <span className={`tropas-mark${small ? ' tropas-mark-small' : ''}`} aria-hidden="true">
+      <svg viewBox="0 0 40 40">
+        <rect width="40" height="40" rx="13" fill="currentColor" />
+        <path d="M10 11h20v5h-7.5v13h-5V16H10z" fill="#fff" />
       </svg>
     </span>
   )
@@ -33,9 +30,11 @@ function App() {
   const [showPassword, setShowPassword] = useState(false)
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     try {
-      return window.localStorage.getItem('bloom-theme') === 'dark' ? 'dark' : 'light'
+      const savedTheme = window.localStorage.getItem('tropas-theme')
+        ?? window.localStorage.getItem('bloom-theme')
+      return savedTheme === 'dark' ? 'dark' : 'light'
     } catch (storageError) {
-      console.warn('Bloom could not read the saved theme preference:', storageError)
+      console.warn('Tropas could not read the saved theme preference:', storageError)
       return 'light'
     }
   })
@@ -43,9 +42,9 @@ function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = theme
     try {
-      window.localStorage.setItem('bloom-theme', theme)
+      window.localStorage.setItem('tropas-theme', theme)
     } catch (storageError) {
-      console.warn('Bloom could not save the theme preference:', storageError)
+      console.warn('Tropas could not save the theme preference:', storageError)
     }
   }, [theme])
 
@@ -91,9 +90,9 @@ function App() {
         })
         if (authError) throw authError
         if (data.session) {
-          setNotice('Your account is ready. Welcome to Bloom!')
+          setNotice('Your account is ready.')
         } else {
-          setNotice('Check your inbox to verify your email, then come back to sign in.')
+          setNotice('Check your email to verify your account.')
         }
       } else if (authMode === 'login') {
         const { error: authError } = await supabase.auth.signInWithPassword({
@@ -145,14 +144,14 @@ function App() {
       <main className="setup-screen">
         <div className="setup-card">
           <div className="brand-lockup">
-            <BloomMark />
-            <span className="brand-name">bloom</span>
+            <TropasMark />
+            <span className="brand-name">tropas</span>
           </div>
-          <p className="eyebrow">YOUR LITTLE CORNER OF THE INTERNET</p>
-          <h1>One tiny setup<br />before the good stuff.</h1>
+          <p className="eyebrow">ONE QUICK SETUP</p>
+          <h1>Connect your project.</h1>
           <p className="setup-copy">
-            Bloom needs your free Supabase project keys to turn on secure accounts.
-            Follow the setup steps in the README, then add them to <code>.env.local</code>.
+            Add your Supabase URL and publishable key to <code>.env.local</code>.
+            Follow the README for steps.
           </p>
           <div className="setup-note">
             <span className="setup-note-icon" aria-hidden="true">✦</span>
@@ -168,12 +167,12 @@ function App() {
       <main className="setup-screen">
         <section className="setup-card" aria-labelledby="password-title">
           <div className="brand-lockup">
-            <BloomMark />
-            <span className="brand-name">bloom</span>
+            <TropasMark />
+            <span className="brand-name">tropas</span>
           </div>
           <p className="eyebrow">ACCOUNT HELP</p>
           <h1 id="password-title">Choose a new password.</h1>
-          <p className="setup-copy">Make it at least 8 characters. You can sign in with it right away.</p>
+          <p className="setup-copy">Use at least 8 characters.</p>
           <form onSubmit={handlePasswordUpdate} className="auth-form">
             <label htmlFor="new-password">New password</label>
             <div className="input-wrap">
@@ -218,32 +217,34 @@ function App() {
   return (
     <main className="auth-page">
       <aside className="story-panel">
-        <div className="story-glow story-glow-one" />
-        <div className="story-glow story-glow-two" />
-        <a className="brand-lockup story-brand" href="/" aria-label="Bloom home">
-          <BloomMark />
-          <span className="brand-name">bloom</span>
+        <a className="brand-lockup story-brand" href="/" aria-label="Tropas home">
+          <TropasMark />
+          <span className="brand-name">tropas</span>
         </a>
         <div className="story-copy">
-          <p className="eyebrow">LITTLE MOMENTS, CLOSER</p>
-          <h1>Good things<br />grow <em>together.</em></h1>
-          <p>A soft place to share your day, find your people, and feel a little closer — wherever life takes you.</p>
+          <p className="eyebrow">THE GROUP CHAT IS ALIVE</p>
+          <h1>Much chat.<br /><em>Very online.</em></h1>
         </div>
-        <div className="story-bottom">
-          <div className="avatar-stack" aria-hidden="true">
-            <span>J</span><span>M</span><span>A</span><span>✿</span>
-          </div>
-          <span>Your people are just around the corner.</span>
-        </div>
-        <div className="story-decoration decoration-one" aria-hidden="true">✿</div>
-        <div className="story-decoration decoration-two" aria-hidden="true">✧</div>
+        <figure className="story-meme-card">
+          <figcaption className="story-meme-top">WHEN THE GROUP CHAT WAKES UP</figcaption>
+          <img src="/lego-doge-meme.jpg" alt="A real LEGO Doge meme photo by Ochre Jelly." />
+          <figcaption className="story-meme-bottom">WOW. MUCH CHAT. VERY ONLINE.</figcaption>
+        </figure>
+        <a
+          className="meme-credit"
+          href="https://www.flickr.com/photos/14691188@N02/21527966829"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Photo: Ochre Jelly · Public Domain Mark 1.0
+        </a>
       </aside>
 
       <section className="form-panel">
         <div className="mobile-brand">
-          <a className="brand-lockup" href="/" aria-label="Bloom home">
-            <BloomMark small />
-            <span className="brand-name">bloom</span>
+          <a className="brand-lockup" href="/" aria-label="Tropas home">
+            <TropasMark small />
+            <span className="brand-name">tropas</span>
           </a>
           <button
             className="icon-button theme-toggle"
@@ -256,14 +257,14 @@ function App() {
         </div>
         <div className="form-wrap">
           <div className="form-heading">
-            <p className="eyebrow">{isLogin ? 'WELCOME BACK' : isSignup ? 'YOUR NEXT CHAPTER' : 'ACCOUNT HELP'}</p>
-            <h2>{isLogin ? 'Come on in.' : isSignup ? 'Let’s get growing.' : 'A fresh start.'}</h2>
+            <p className="eyebrow">{isLogin ? 'WELCOME BACK' : isSignup ? 'GET STARTED' : 'ACCOUNT HELP'}</p>
+            <h2>{isLogin ? 'Sign in.' : isSignup ? 'Create account.' : 'Reset password.'}</h2>
             <p>
               {isLogin
-                ? 'Your people have been saving you a spot.'
+                ? 'Pick up where you left off.'
                 : isSignup
-                  ? 'Create your account — it only takes a moment.'
-                  : 'We’ll send you a link to reset your password.'}
+                  ? 'Join your crew on Tropas.'
+                  : 'We’ll email you a reset link.'}
             </p>
           </div>
 
@@ -340,7 +341,7 @@ function App() {
               </button>
             ) : (
               <>
-                <span>{isLogin ? 'New around here?' : 'Already have a Bloom account?'}</span>
+                <span>{isLogin ? 'New to Tropas?' : 'Already have an account?'}</span>
                 <button className="text-button" type="button" onClick={() => {
                   setAuthMode(isLogin ? 'signup' : 'login')
                   setError('')
@@ -352,12 +353,11 @@ function App() {
             )}
           </div>
           <p className="form-terms">
-            By continuing, you agree to keep this a kind and welcoming space.
+            Be kind. Keep your account secure.
           </p>
         </div>
         <footer className="form-footer">
-          <span>© 2026 Bloom</span>
-          <span>Made with a little sunshine <b>✿</b></span>
+          <span>Your crew, in one place.</span>
         </footer>
       </section>
     </main>

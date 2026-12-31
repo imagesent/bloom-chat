@@ -10,7 +10,7 @@ function PwaStatus() {
   } = useRegisterSW({
     immediate: true,
     onRegisterError(error) {
-      console.error('Bloom service worker registration failed:', error)
+      console.error('Tropas service worker registration failed:', error)
       setRegistrationError(true)
     },
   })
@@ -27,10 +27,10 @@ function PwaStatus() {
     <aside className="pwa-status" role="status" aria-live="polite">
       <p>
         {needRefresh
-          ? 'A Bloom update is ready.'
+          ? 'A Tropas update is ready.'
           : registrationError
             ? 'Offline app setup could not start in this browser.'
-            : 'Bloom is ready to open offline. Signing in still needs internet.'}
+            : 'Tropas can open offline. Sign in still needs internet.'}
       </p>
       {needRefresh && (
         <button className="pwa-status-action" onClick={() => updateServiceWorker(true)}>
