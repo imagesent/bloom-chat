@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
+import ChatApp from './ChatApp'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
 
 type AuthMode = 'login' | 'signup' | 'reset'
@@ -197,46 +198,14 @@ function App() {
 
   if (session) {
     return (
-      <main className="welcome-screen">
-        <header className="topbar">
-          <a className="brand-lockup" href="/" aria-label="Bloom home">
-            <BloomMark small />
-            <span className="brand-name">bloom</span>
-          </a>
-          <button
-            className="icon-button theme-toggle"
-            type="button"
-            onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}
-            aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
-          >
-            {theme === 'light' ? '☾' : '☀'}
-          </button>
-        </header>
-        <section className="welcome-card" aria-labelledby="welcome-title">
-          <div className="welcome-orbit orbit-one" />
-          <div className="welcome-orbit orbit-two" />
-          <div className="welcome-flower"><BloomMark /></div>
-          <p className="eyebrow">A LITTLE SPACE, JUST FOR YOU</p>
-          <h1 id="welcome-title">You made it.<br /><span>Let’s make this ours.</span></h1>
-          <p className="welcome-copy">
-            Signed in as <strong>{session.user.email}</strong>. Your cozy corner is ready
-            for the people and moments you care about.
-          </p>
-          {passwordUpdated && (
-            <p className="form-message form-success" role="status">Your password has been updated.</p>
-          )}
-          <div className="welcome-status">
-            <span className="status-dot" />
-            Your account is connected securely
-          </div>
-          {error && <p className="form-message form-error" role="alert">{error}</p>}
-          <button className="secondary-button signout-button" onClick={signOut} disabled={busy}>
-            {busy ? 'Signing out…' : 'Sign out'}
-            <span aria-hidden="true">↗</span>
-          </button>
-        </section>
-        <footer className="page-footer">Made for the little moments that matter <span>✿</span></footer>
-      </main>
+      <ChatApp
+        session={session}
+        theme={theme}
+        passwordUpdated={passwordUpdated}
+        signOutBusy={busy}
+        onToggleTheme={() => setTheme(theme === 'light' ? 'dark' : 'light')}
+        onSignOut={signOut}
+      />
     )
   }
 

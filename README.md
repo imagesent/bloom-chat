@@ -1,12 +1,12 @@
 # Bloom
 
-Bloom is a mobile-first messaging app for little moments with your people. This project is being built in user-approved phases. The local app provides Supabase email/password authentication and the initial profile table. Its installable PWA foundation has been moved earlier so the mobile-app goal is established before public deployment.
+Bloom is a mobile-first messaging app for little moments with your people. Phase 1 is deployed with Supabase email/password authentication and an installable PWA shell. Profile, friend, and one-to-one text chat screens are now included; run the second SQL migration below before using those features.
 
 ## Progress
 
-- [x] Phase 1 — Setup, authentication, and first signed-in page (local; public deployment pending)
-- [ ] Phase 2 — Profiles and friends
-- [ ] Phase 3 — One-to-one chat
+- [x] Phase 1 — Setup, authentication, PWA shell, and first deployment
+- [ ] Phase 2 — Profiles, username search, friend requests, unfriend, and blocking (migration must be applied)
+- [ ] Phase 3 — One-to-one real-time text chat (migration must be applied)
 - [ ] Phase 4 — Reactions, replies, and media
 - [ ] Phase 5 — Group chats
 - [ ] Phase 6 — Voice and video calls
@@ -33,7 +33,7 @@ The app is designed around the free tiers. As checked against the providers' off
 
 1. Open this project folder in VS Code.
 2. In VS Code, choose **Terminal → New Terminal**.
-3. Type `npm install` and press **Enter**.
+3. Type `npm.cmd install` and press **Enter**.
 4. In the Supabase dashboard, create a **Free** project. Open **Project Settings → API** (or the **Connect** dialog) and copy the project URL and publishable key. The publishable key is intended for browser apps; never paste a `service_role` or secret key into this project.
 5. In VS Code Explorer, copy `.env.example` and rename the copy to `.env.local`.
 6. Open `.env.local`. Replace the example values with the values from Supabase:
@@ -45,31 +45,45 @@ The app is designed around the free tiers. As checked against the providers' off
 
 7. In the Supabase dashboard, open **SQL Editor → New query**. Open `supabase/migrations/202612300001_initial_profiles.sql` in VS Code, copy all of it, paste it into the SQL Editor, and click **Run**. This creates the profile table, signup trigger, and row-level policies.
 8. For local email confirmation, open **Authentication → URL Configuration** in Supabase and add `http://localhost:5173` to **Redirect URLs**. In the email provider settings, keep **Confirm email** enabled.
-9. Back in the VS Code terminal, type `npm run dev` and press **Enter**. Open the printed local URL (usually `http://localhost:5173`) in your browser.
+9. Back in the VS Code terminal, type `npm.cmd run dev` and press **Enter**. Open the printed local URL (usually `http://localhost:5173`) in your browser.
 10. Create an account with an email address belonging to a member of the Supabase organization while using Supabase's built-in mailer. Confirm the email from your inbox, then sign in. The built-in mailer is limited as described above; configure a free custom SMTP provider before testing with unrelated addresses or inviting people.
 
 To stop the development server, focus its terminal and press **Ctrl+C**.
 
-## Test Phase 1 with two accounts
+## Enable profiles, friends, and text chats
+
+The chat screens are in the app, but Supabase needs the second migration before friend search or messaging can work:
+
+1. In Supabase, open **SQL Editor → New query**.
+2. In VS Code, open `supabase/migrations/202612300002_friends_and_direct_chat.sql`, press **Ctrl+A**, then **Ctrl+C**.
+3. Paste the SQL into the Supabase editor and click **Run**. It creates the friends, blocks, direct-conversation, and message tables; hides profiles from blocked users; adds row-level policies and server-side friend/chat checks; and enables message limits and Realtime.
+4. Reload Bloom. On first sign-in, choose a display name and unique username. Email addresses are not shown in people search.
+
+The database limits friend requests to 20 per hour and messages to 30 per minute, with a 4,000-character message cap. A blocked or non-friend account cannot start or continue a direct chat.
+
+## Test Phase 2 and 3 with two accounts
 
 1. Use two different email addresses that can receive messages. If you have not configured custom SMTP, add both addresses as members of your Supabase organization first; the built-in mailer cannot send to arbitrary addresses.
-2. Open Bloom in a normal browser window and create/verify/sign in to Account A.
-3. Open a private/incognito window, create/verify/sign in to Account B.
-4. Confirm both land on the signed-in welcome page. Sign out from each window and verify each returns to the sign-in form.
-5. On one account, use **Forgot password?** and confirm the reset email flow.
+2. Open Bloom in a normal browser window and create/verify/sign in to Account A. Set a username in the profile setup screen.
+3. Open a private/incognito window, create/verify/sign in to Account B. Set a different username.
+4. In Account A, open **People**, search for Account B's username, and send a friend request.
+5. In Account B, open **People** and accept the request.
+6. In Account A, open **People** and select **Message** next to Account B. Send a text; it should appear in Account B in real time.
+7. Test a sign-out and sign-in on both accounts.
 
-Phase 1 intentionally does not yet include profiles UI, messaging, media, or calls.
+These phases provide username profiles, friend-request send/cancel/accept/decline, unfriend/block/unblock, and one-to-one text messaging. QR/invite links, reports, groups, message editing/reactions, media, calls, and push notifications are not implemented yet.
 
-## Deploy the first page to Cloudflare Pages
+## Cloudflare deployment
 
-1. Create a GitHub repository for this project and push the source code. Do not commit `.env.local`; it is excluded by `.gitignore`.
-2. In the Cloudflare dashboard, select **Workers & Pages → Create → Pages → Connect to Git**. Choose the repository and authorize the connection if prompted.
-3. Set **Build command** to `npm run build` and **Build output directory** to `dist`.
-4. In the Pages project's **Settings → Environment variables**, add `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` for both Production and Preview. These are public client configuration values; server secrets must never use a `VITE_` prefix.
-5. Deploy. Copy the `*.pages.dev` site URL, then add it under Supabase **Authentication → URL Configuration → Redirect URLs**. Set the Supabase **Site URL** to your production Pages URL.
-6. Test sign-up and password reset on the deployed URL. The Supabase built-in mailer still only sends to authorized team addresses.
+The existing URL from the deployment log (`*.workers.dev`) is a Cloudflare Worker serving the built website files. That is why a website can appear there, even though the project type is **Worker**, not **Pages**. You do not need to delete it. The requested long-term target is Pages; to create that separately:
 
-Cloudflare currently recommends Workers for some new full-stack projects, but this phase is a static Vite site and uses the Pages static-site deployment flow.
+1. In Cloudflare, select **Workers & Pages → Create → Pages → Connect to Git**. Choose the GitHub repository and authorize it if prompted. Make sure the new project says **Pages**, not **Worker**.
+2. Set **Build command** to `npm run build` and **Build output directory** to `dist`.
+3. In the Pages project's **Settings → Environment variables**, add `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` for both Production and Preview. These are public client configuration values; never use a `VITE_` prefix for server secrets.
+4. Deploy. Copy the `*.pages.dev` address, then add it under Supabase **Authentication → URL Configuration → Redirect URLs**. Set the Supabase **Site URL** to your production Pages URL.
+5. Test sign-up and password reset on the deployed URL. The Supabase built-in mailer still only sends to authorized team addresses.
+
+Do not run `npx wrangler deploy` for the Pages project. Cloudflare Pages Free currently allows 500 builds/month and 20,000 files per site: [Pages limits](https://developers.cloudflare.com/pages/platform/limits/).
 
 ## Initial data model
 
@@ -89,7 +103,7 @@ The schema will grow with each phase, with row-level security on every user-data
 | `calls` | Call history and outcome |
 | `push_subscriptions` | Per-device web push subscriptions |
 
-Phase 1 profile access is intentionally public for basic profile discovery; only the authenticated owner can insert or update their profile. Later phases will tighten read visibility when friend/block rules are implemented.
+Only authenticated users can discover basic profile identity fields. A block hides both profiles from the other person; the blocker can still see the blocked profile in their blocked-people list to undo the block. Only the authenticated owner can insert or update their profile. Email addresses are not included in the profile table.
 
 ## Stack versions
 
@@ -97,26 +111,13 @@ Versions pinned from the current npm registry when this phase was created: React
 
 ## Installable mobile app (PWA)
 
-Bloom is being built as an installable Progressive Web App, not as a native APK or App Store app. The Vite PWA plugin creates a web manifest and service worker during production builds; the Bloom icon assets support Android and iPhone home-screen installation. Its offline cache is only the app shell and static assets: sign-in and future messaging still need an internet connection. New releases update automatically and reload open Bloom tabs; this keeps stale service-worker caches from leaving the app on an old build.
+Bloom is an installable Progressive Web App, not a native APK or App Store app. The Vite PWA plugin creates a web manifest and service worker during production builds; the Bloom icon assets support Android and iPhone home-screen installation. Its offline cache is only the app shell and static assets: sign-in and messaging still need an internet connection. New releases update automatically and reload open Bloom tabs; this keeps stale service-worker caches from leaving the app on an old build.
 
 To try the built PWA locally on your computer:
 
-1. Run `npm run build`.
-2. Run `npm run preview`.
+1. Run `npm.cmd run build`.
+2. Run `npm.cmd run preview`.
 3. Open the local preview URL printed in the terminal (usually `http://localhost:4173`).
 4. In a supported desktop browser, use its **Install app** action if shown.
 
 Phone installation needs a deployed HTTPS address. On Android, open that address in Chrome and choose **Install app** or **Add to Home screen**. On iPhone, open it in Safari, tap **Share**, then **Add to Home Screen**. This does not publish to either app store.
-
-## Deploy the first mobile-ready build to Cloudflare Pages
-
-This project uses the Pages direct-upload route to avoid requiring Git setup. Cloudflare says a direct-upload Pages project cannot later be converted to Git integration; to get automatic Git deployments later, create a separate Pages project.
-
-1. Run `npm run build` in the VS Code terminal. This creates the production site in the `dist` folder using your local `.env.local` values.
-2. Sign in to the Cloudflare dashboard and select **Workers & Pages → Create application → Get started → Drag and drop your files**.
-3. Enter a project name such as `bloom-chat`.
-4. Drag the `dist` folder from the project folder in VS Code into the Cloudflare upload area, then click **Deploy site** or **Save and Deploy**.
-5. After Cloudflare gives you a `*.pages.dev` address, add that address to Supabase **Authentication → URL Configuration → Redirect URLs**. Set Supabase **Site URL** to the same production address.
-6. Open the HTTPS address on your phone to install Bloom using the steps above.
-
-Cloudflare Pages Free currently allows 500 builds/month and 20,000 files per site. Dashboard drag-and-drop currently has a 1,000-file upload limit; this app's build is far below that. See [Cloudflare Pages limits](https://developers.cloudflare.com/pages/platform/limits/) and the [official direct-upload guide](https://developers.cloudflare.com/pages/get-started/direct-upload/).
