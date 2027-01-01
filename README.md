@@ -154,6 +154,8 @@ The profile forms only ask for a username; it is the name shown in chats and peo
 
 The app has black (dark) and white (light) themes. The Profile screen also lets each account choose a personal background image. Tropas resizes JPG, PNG, or WebP files on-device (up to 1920×1080) and saves the result in that browser's local IndexedDB. Backgrounds are not uploaded or synced to Supabase, so they do not use project storage or egress; changing browsers or clearing browser data removes that local preference.
 
+The refreshed interface keeps the palette strictly monochrome, uses solid surfaces instead of gradients, and adapts from phone-sized screens to wide desktop layouts. Subtle entrance, message, and control animations respect the device's reduced-motion preference.
+
 ## Cloudflare deployment
 
 The existing URL from the deployment log (`*.workers.dev`) is a Cloudflare Worker serving the built website files. That is why a website can appear there, even though the project type is **Worker**, not **Pages**. You do not need to delete it. The requested long-term target is Pages; to create that separately:
