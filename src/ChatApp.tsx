@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
+import TropasMark from './TropasMark'
 import { supabase } from './lib/supabase'
 
 type Theme = 'light' | 'dark'
@@ -1293,7 +1294,7 @@ function ChatApp({
     <main className="chat-app">
       <header className="chat-topbar">
         <a className="brand-lockup chat-brand" href="/" aria-label="Tropas home">
-          <span className="tropas-mark-letter tropas-mark-small" aria-hidden="true">T</span>
+          <TropasMark small />
           <span className="brand-name">tropas</span>
         </a>
         <div className="chat-account">
@@ -1316,7 +1317,7 @@ function ChatApp({
       <div className={`chat-workspace ${view !== 'chats' ? 'chat-workspace-single' : ''} ${view === 'chats' && activeConversation ? 'chat-workspace-open' : ''} ${view === 'chats' && !activeConversation ? 'chat-workspace-list' : ''}`}>
         <nav className="space-rail" aria-label="Tropas navigation">
           <a className="space-rail-home" href="/" aria-label="Tropas home" title="Tropas home">
-            <span aria-hidden="true">T</span>
+            <TropasMark className="tropas-mark-rail" />
           </a>
           <span className="space-rail-divider" />
           <button
@@ -1465,10 +1466,14 @@ function ChatApp({
                   type="button"
                   onClick={() => mediaInputRef.current?.click()}
                   disabled={working || uploadingMedia}
-                  aria-label="Attach image, video, audio, or file"
-                  title="Attach media"
+                  aria-label="Attach a picture or media"
+                  title="Attach a picture or media"
                 >
-                  +
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <rect x="3.5" y="4.5" width="17" height="15" rx="3" />
+                    <circle cx="9" cy="10" r="1.5" />
+                    <path d="m5 17 4.5-4 3.2 2.5 2.4-2 3.9 3.5" />
+                  </svg>
                 </button>
                 <textarea
                   aria-label="Write a message"

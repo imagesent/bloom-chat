@@ -859,6 +859,7 @@ body {
   font-size: 18px;
 }
 .tropas-mark-letter.tropas-mark-small { width: 33px; height: 33px; border-radius: 11px; }
+.tropas-mark-rail { width: 100%; height: 100%; }
 .chat-account { gap: 16px; }
 .realtime-indicator { font-size: 11px; }
 .realtime-indicator.is-live > span { background: var(--ink); }
@@ -1038,8 +1039,19 @@ body {
 .attachment-button {
   width: 38px;
   height: 38px;
+  display: grid;
+  place-items: center;
   border-radius: 11px;
   background: var(--paper);
+}
+.attachment-button svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
 }
 .attachment-button:hover:not(:disabled) { transform: translateY(-1px); }
 .composer-hint { bottom: 4px; left: 16px; font-size: 9px; }

@@ -1,23 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import ChatApp from './ChatApp'
+import TropasMark from './TropasMark'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
 import { loadWallpaper, prepareWallpaper, saveWallpaper as persistWallpaper } from './lib/wallpaper'
 
 type AuthMode = 'login' | 'signup' | 'reset'
 
 const inviteCodeFromUrl = new URLSearchParams(window.location.search).get('invite')?.trim() ?? ''
-
-function TropasMark({ small = false }: { small?: boolean }) {
-  return (
-    <span className={`tropas-mark${small ? ' tropas-mark-small' : ''}`} aria-hidden="true">
-      <svg viewBox="0 0 40 40">
-        <rect width="40" height="40" rx="13" fill="currentColor" />
-        <path d="M10 11h20v5h-7.5v13h-5V16H10z" fill="#fff" />
-      </svg>
-    </span>
-  )
-}
 
 function App() {
   const [session, setSession] = useState<Session | null>(null)
