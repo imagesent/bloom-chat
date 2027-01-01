@@ -5,6 +5,8 @@ import { isSupabaseConfigured, supabase } from './lib/supabase'
 
 type AuthMode = 'login' | 'signup' | 'reset'
 
+const inviteCodeFromUrl = new URLSearchParams(window.location.search).get('invite')?.trim() ?? ''
+
 function TropasMark({ small = false }: { small?: boolean }) {
   return (
     <span className={`tropas-mark${small ? ' tropas-mark-small' : ''}`} aria-hidden="true">
@@ -21,9 +23,10 @@ function App() {
   const [recoveringPassword, setRecoveringPassword] = useState(false)
   const [newPassword, setNewPassword] = useState('')
   const [passwordUpdated, setPasswordUpdated] = useState(false)
-  const [authMode, setAuthMode] = useState<AuthMode>('login')
+  const [authMode, setAuthMode] = useState<AuthMode>(inviteCodeFromUrl ? 'signup' : 'login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [inviteCode, setInviteCode] = useState(inviteCodeFromUrl)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
@@ -47,6 +50,13 @@ function App() {
       console.warn('Tropas could not save the theme preference:', storageError)
     }
   }, [theme])
+
+  useEffect(() => {
+    if (!inviteCodeFromUrl) return
+    const url = new URL(window.location.href)
+    url.searchParams.delete('invite')
+    window.history.replaceState(window.history.state, '', url.toString())
+  }, [])
 
   useEffect(() => {
     if (!supabase) return
@@ -75,17 +85,31 @@ function App() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!supabase) return
+    if (authMode === 'signup' && !inviteCode.trim()) {
+      setError('You need a one-time invite link from a Tropas member to join.')
+      setNotice('')
+      return
+    }
     setBusy(true)
     setError('')
     setNotice('')
 
     try {
       if (authMode === 'signup') {
+        const normalizedInviteCode = inviteCode.trim().toLowerCase()
+        const { data: inviteIsValid, error: inviteCheckError } = await supabase.rpc('is_signup_invite_valid', {
+          p_code: normalizedInviteCode,
+        })
+        if (inviteCheckError) throw inviteCheckError
+        if (inviteIsValid !== true) {
+          throw new Error('That invite link is invalid, expired, or already used. Ask a Tropas member for a new one.')
+        }
         const { data, error: authError } = await supabase.auth.signUp({
           email: email.trim(),
           password,
           options: {
             emailRedirectTo: window.location.origin,
+            data: { invite_code: normalizedInviteCode },
           },
         })
         if (authError) throw authError
@@ -109,7 +133,10 @@ function App() {
         setNotice('If an account exists for that email, a password reset link is on its way.')
       }
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Something went wrong. Please try again.')
+      const message = caught instanceof Error ? caught.message : 'Something went wrong. Please try again.'
+      setError(authMode === 'signup' && /is_signup_invite_valid|schema cache|database error saving new user/i.test(message)
+        ? 'Invite-only signup is not ready on this site yet, or the invite could not be accepted. Check the Supabase invite setup and try again.'
+        : message)
     } finally {
       setBusy(false)
     }
@@ -309,6 +336,30 @@ function App() {
               </>
             )}
 
+            {isSignup && (
+              <>
+                <label htmlFor="invite-code">Invite code</label>
+                <div className="input-wrap">
+                  <span className="input-icon" aria-hidden="true">✦</span>
+                  <input
+                    id="invite-code"
+                    type="text"
+                    autoCapitalize="none"
+                    autoComplete="off"
+                    maxLength={64}
+                    minLength={64}
+                    pattern="[a-fA-F0-9]{64}"
+                    spellCheck={false}
+                    placeholder="Paste your one-time invite code"
+                    value={inviteCode}
+                    onChange={(event) => setInviteCode(event.target.value)}
+                    required
+                  />
+                </div>
+                <p className="invite-form-note">No open signups—ask a member for a personal invite link.</p>
+              </>
+            )}
+
             {error && <p className="form-message form-error" role="alert">{error}</p>}
             {notice && <p className="form-message form-success" role="status">{notice}</p>}
 
@@ -329,13 +380,13 @@ function App() {
               </button>
             ) : (
               <>
-                <span>{isLogin ? 'New to Tropas?' : 'Already have an account?'}</span>
+                <span>{isLogin ? 'Have an invite?' : 'Already have an account?'}</span>
                 <button className="text-button" type="button" onClick={() => {
                   setAuthMode(isLogin ? 'signup' : 'login')
                   setError('')
                   setNotice('')
                 }}>
-                  {isLogin ? 'Create an account' : 'Sign in'}
+                  {isLogin ? 'Join with invite' : 'Sign in'}
                 </button>
               </>
             )}

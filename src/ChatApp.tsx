@@ -23,6 +23,13 @@ type Friendship = {
   created_at: string
 }
 
+type InviteRecord = {
+  id: string
+  created_at: string
+  expires_at: string
+  redeemed_at: string | null
+}
+
 type Conversation = {
   id: string
   user_low: string | null
@@ -79,7 +86,7 @@ function getErrorMessage(error: unknown): string {
       code === 'PGRST205' ||
       code === 'PGRST202' ||
       (typeof message === 'string' &&
-        /friendships|conversations|conversation_members|messages|blocks|send_friend_request|respond_friend_request|cancel_friend_request|remove_friend|block_user|unblock_user|get_or_create_direct_conversation|create_group_conversation|chat-media|avatars|bucket not found/i.test(message))
+        /friendships|conversations|conversation_members|messages|blocks|invites|is_signup_invite_valid|create_invite|revoke_invite|send_friend_request|respond_friend_request|cancel_friend_request|remove_friend|block_user|unblock_user|get_or_create_direct_conversation|create_group_conversation|chat-media|avatars|bucket not found/i.test(message))
     ) {
       return 'Chat setup is not installed yet. Follow the Supabase steps in the README, then reload Tropas.'
     }
@@ -214,6 +221,11 @@ function ChatApp({
   const [groupMemberIds, setGroupMemberIds] = useState<string[]>([])
   const [groupFormOpen, setGroupFormOpen] = useState(false)
   const [uploadingMedia, setUploadingMedia] = useState(false)
+  const [inviteRecords, setInviteRecords] = useState<InviteRecord[]>([])
+  const [inviteUrl, setInviteUrl] = useState('')
+  const [activeInviteId, setActiveInviteId] = useState<string | null>(null)
+  const [inviteBusy, setInviteBusy] = useState(false)
+  const [inviteCopied, setInviteCopied] = useState(false)
   const [error, setError] = useState('')
   const [messageError, setMessageError] = useState('')
   const [realtimeStatus, setRealtimeStatus] = useState('CONNECTING')
@@ -221,6 +233,19 @@ function ChatApp({
   const mediaInputRef = useRef<HTMLInputElement>(null)
   const pendingMessageRef = useRef<{ body: string; clientId: string } | null>(null)
   const conversationsRef = useRef<Conversation[]>([])
+
+  const loadInvites = useCallback(async () => {
+    if (!supabase) throw new Error('Supabase is not configured.')
+    const { data, error: inviteError } = await supabase
+      .from('invites')
+      .select('id,created_at,expires_at,redeemed_at')
+      .order('created_at', { ascending: false })
+      .limit(10)
+    if (inviteError) throw inviteError
+    const rows = (data ?? []) as InviteRecord[]
+    setInviteRecords(rows)
+    return rows
+  }, [])
 
   const loadProfile = useCallback(async () => {
     if (!supabase) throw new Error('Supabase is not configured.')
@@ -361,6 +386,11 @@ function ChatApp({
   useEffect(() => {
     void loadWorkspace()
   }, [loadWorkspace])
+
+  useEffect(() => {
+    if (view !== 'profile') return
+    void loadInvites().catch((caught: unknown) => setError(getErrorMessage(caught)))
+  }, [loadInvites, view])
 
   useEffect(() => {
     const client = supabase
@@ -862,6 +892,63 @@ function ChatApp({
     }
   }
 
+  async function createInviteLink() {
+    if (!supabase) return
+    setInviteBusy(true)
+    setInviteCopied(false)
+    setError('')
+    try {
+      const { data, error: inviteError } = await supabase.rpc('create_invite')
+      if (inviteError) throw inviteError
+      if (typeof data !== 'string' || !/^[a-f0-9]{64}$/.test(data)) {
+        throw new Error('Supabase did not return a valid invite code.')
+      }
+      const invite = new URL(window.location.origin)
+      invite.searchParams.set('invite', data)
+      setInviteUrl(invite.toString())
+      const records = await loadInvites()
+      setActiveInviteId(records[0]?.id ?? null)
+    } catch (caught) {
+      setError(getErrorMessage(caught))
+    } finally {
+      setInviteBusy(false)
+    }
+  }
+
+  async function copyInviteLink() {
+    if (!inviteUrl) return
+    try {
+      await navigator.clipboard.writeText(inviteUrl)
+      setInviteCopied(true)
+      setError('')
+    } catch (caught) {
+      setInviteCopied(false)
+      setError(`Could not copy the invite link: ${getErrorMessage(caught)}`)
+    }
+  }
+
+  async function revokeInvite(inviteId: string) {
+    if (!supabase) return
+    setInviteBusy(true)
+    setError('')
+    try {
+      const { error: revokeError } = await supabase.rpc('revoke_invite', {
+        target_invite_id: inviteId,
+      })
+      if (revokeError) throw revokeError
+      await loadInvites()
+      if (activeInviteId === inviteId) {
+        setActiveInviteId(null)
+        setInviteUrl('')
+        setInviteCopied(false)
+      }
+    } catch (caught) {
+      setError(getErrorMessage(caught))
+    } finally {
+      setInviteBusy(false)
+    }
+  }
+
   function relationshipFor(profileId: string): Friendship | undefined {
     return friendships.find((friendship) =>
       friendship.user_low === profileId || friendship.user_high === profileId)
@@ -1347,6 +1434,49 @@ function ChatApp({
                   {savingProfile ? 'Saving…' : 'Save profile'}
                 </button>
               </form>
+              <section className="invite-panel" aria-labelledby="invite-panel-title">
+                <div className="invite-panel-heading">
+                  <div>
+                    <h2 id="invite-panel-title">Invite your friends</h2>
+                    <p>Each link works once and expires in 7 days. Keep it private.</p>
+                  </div>
+                  <button className="people-primary" type="button" onClick={() => void createInviteLink()} disabled={inviteBusy}>
+                    {inviteBusy ? 'Working…' : 'Create invite'}
+                  </button>
+                </div>
+                {inviteUrl && (
+                  <div className="invite-link">
+                    <label htmlFor="share-invite-link">Your invite link</label>
+                    <div className="invite-link-row">
+                      <input
+                        id="share-invite-link"
+                        type="text"
+                        value={inviteUrl}
+                        readOnly
+                        onFocus={(event) => event.currentTarget.select()}
+                      />
+                      <button className="people-quiet" type="button" onClick={() => void copyInviteLink()}>
+                        {inviteCopied ? 'Copied' : 'Copy link'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+                <div className="invite-records">
+                  {inviteRecords
+                    .filter((invite) => !invite.redeemed_at && new Date(invite.expires_at).getTime() > Date.now())
+                    .map((invite) => (
+                      <div className="invite-record" key={invite.id}>
+                        <span>Active until {new Date(invite.expires_at).toLocaleDateString()}</span>
+                        <button className="people-quiet" type="button" onClick={() => void revokeInvite(invite.id)} disabled={inviteBusy}>
+                          Revoke
+                        </button>
+                      </div>
+                    ))}
+                  {inviteRecords.every((invite) => invite.redeemed_at || new Date(invite.expires_at).getTime() <= Date.now()) && (
+                    <p className="invite-empty">No active invites. Share a link with someone you know.</p>
+                  )}
+                </div>
+              </section>
               <div className="profile-security">
                 <span className="status-dot" />
                 Signed in as <strong>{session.user.email}</strong>

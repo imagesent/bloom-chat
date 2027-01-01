@@ -2,7 +2,18 @@
 
 Tropas is a messaging app for your crew with Supabase sign-in, username profiles, friend requests, direct and group chats, and private photo/file sharing.
 
-## Progress
+## Hangout rebuild progress
+
+- [ ] Phase 1 — Invite-only signup (migration and two-account check required before release)
+- [ ] Phase 2 — Private server, channels, DMs, and message interactions
+- [ ] Phase 3 — Profiles, status, colors, and online presence
+- [ ] Phase 4 — Private compressed photo/GIF/video sharing
+- [ ] Phase 5 — Custom emoji, stickers, and polls
+- [ ] Phase 6 — Voice, then video (free connectivity limits to be tested)
+
+The existing Tropas accounts, profiles, friendships, direct chats, group chats, and media are the foundation for this rebuild. Schema changes are additive; existing data is not removed.
+
+## Existing app foundation
 
 - [x] Phase 1 — Setup, authentication, PWA shell, and first deployment
 - [x] Phase 2 — Profiles, username search, friend requests, unfriend, and blocking
@@ -49,6 +60,18 @@ The app is designed around the free tiers. As checked against the providers' off
 10. Create an account with an email address belonging to a member of the Supabase organization while using Supabase's built-in mailer. Confirm the email from your inbox, then sign in. The built-in mailer is limited as described above; configure a free custom SMTP provider before testing with unrelated addresses or inviting people.
 
 To stop the development server, focus its terminal and press **Ctrl+C**.
+
+## Invite-only sign-up (hangout rebuild phase 1)
+
+This migration adds one-time invite links without changing or deleting existing accounts or messages. **Apply the migration to Supabase before deploying the matching app code**, so the database's Auth trigger is enforcing invites as soon as the signup screen changes:
+
+1. In Supabase, open **SQL Editor → New query**.
+2. In VS Code, open `supabase/migrations/202701010001_invite_only_signup.sql`, press **Ctrl+A**, then **Ctrl+C**.
+3. Paste the SQL into the Supabase editor and click **Run**.
+4. Sign in with an existing Tropas account. Open **Profile → Invite your friends → Create invite** and copy the link. Links work once, expire after seven days, and each account can keep up to five active links; active links can be revoked from Profile.
+5. In another browser profile, open the invite link, create an account, and confirm the email. Existing users can continue signing in without an invite.
+
+To test invite enforcement with two accounts, use Account A to generate a link, then use a new email address for Account B. Complete email verification and sign in as B. Try the same link a second time and try opening signup without a link; both must be rejected. Finally sign back in to A and confirm its existing profile and chats remain. Email delivery still depends on the SMTP provider configured in Supabase; the built-in mailer only sends to team-authorized addresses and is limited to two messages per hour.
 
 ## Enable profiles, friends, and text chats
 
