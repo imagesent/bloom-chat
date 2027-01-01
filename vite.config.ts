@@ -12,9 +12,9 @@ export default defineConfig({
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
         id: '/',
-        name: 'Tropas — much chat, very online',
+        name: 'Tropas — messaging for your people',
         short_name: 'Tropas',
-        description: 'Tropas — much chat, very online.',
+        description: 'Private messaging for your people.',
         theme_color: '#6558bf',
         background_color: '#fff7e5',
         display: 'standalone',

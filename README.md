@@ -1,14 +1,14 @@
 # Tropas
 
-Tropas is a simple messaging app for your crew. It has Supabase email/password sign-in, profiles, friend requests, and one-to-one text chat.
+Tropas is a messaging app for your crew with Supabase sign-in, username profiles, friend requests, direct and group chats, and private photo/file sharing.
 
 ## Progress
 
 - [x] Phase 1 — Setup, authentication, PWA shell, and first deployment
-- [ ] Phase 2 — Profiles, username search, friend requests, unfriend, and blocking (migration must be applied)
-- [ ] Phase 3 — One-to-one real-time text chat (migration must be applied)
-- [ ] Phase 4 — Reactions, replies, and media
-- [ ] Phase 5 — Group chats
+- [x] Phase 2 — Profiles, username search, friend requests, unfriend, and blocking
+- [x] Phase 3 — One-to-one real-time text chat
+- [ ] Phase 4 — Reactions and replies; private media attachments are included in migration 3
+- [ ] Phase 5 — Group creation and messaging (advanced member management remains)
 - [ ] Phase 6 — Voice and video calls
 - [ ] Phase 7 — Notifications (PWA foundation moved forward; push notifications remain here)
 - [ ] Phase 8 — Design polish, security review, and final testing
@@ -61,6 +61,17 @@ The chat screens are in the app, but Supabase needs the second migration before 
 
 The database limits friend requests to 20 per hour and messages to 30 per minute, with a 4,000-character message cap. A blocked or non-friend account cannot start or continue a direct chat.
 
+## Enable profile photos, media messages, and group chats
+
+Apply this migration after the friends/direct-chat migration above:
+
+1. In Supabase, open **SQL Editor → New query**.
+2. In VS Code, open `supabase/migrations/202612310001_media_profiles_and_groups.sql`, press **Ctrl+A**, then **Ctrl+C**.
+3. Paste the SQL into the Supabase editor and click **Run**. It adds group membership, server-checked group creation, private `avatars` and `chat-media` buckets, and storage/message RLS policies.
+4. Reload Tropas. Open **Profile → Choose photo** to upload an avatar. In a conversation, use **+** to attach an image, video, audio clip, PDF, or text file. In **People**, choose **Create group**, enter a name, select accepted friends, and create it.
+
+The app compresses still images when the browser can make a smaller WebP copy. GIFs retain animation; videos are not transcoded and must already be 25 MB or smaller. Chat attachments are capped at 25 MB; profile-photo uploads can be up to 25 MB before compression and the stored result is capped at 5 MB. Supabase Free has a shared 1 GB Storage quota; these features do not require a paid API or plan. The server limits group creation to five per hour and groups to 20 members. The group creator is the initial admin; adding/removing members, leaving groups, group-photo changes, and storage usage/deletion tools are not included yet.
+
 ## Test Phase 2 and 3 with two accounts
 
 1. Use two different email addresses that can receive messages. If you have not configured custom SMTP, add both addresses as members of your Supabase organization first; the built-in mailer cannot send to arbitrary addresses.
@@ -71,13 +82,20 @@ The database limits friend requests to 20 per hour and messages to 30 per minute
 6. In Account A, open **People** and select **Message** next to Account B. Send a text; it should appear in Account B in real time.
 7. Test a sign-out and sign-in on both accounts.
 
-These phases provide username profiles, friend-request send/cancel/accept/decline, unfriend/block/unblock, and one-to-one text messaging. QR/invite links, reports, groups, message editing/reactions, media, calls, and push notifications are not implemented yet.
+These phases provide username profiles, friend-request send/cancel/accept/decline, unfriend/block/unblock, and one-to-one text messaging. QR/invite links, reports, message editing/reactions, calls, and push notifications are not implemented yet.
+
+## Test photos, attachments, and group chat
+
+After applying migration 3, sign in with two accounts that are already friends:
+
+1. In Account A, open **Profile → Choose photo** and select a supported image. The avatar should appear in the account chip and wherever Account A appears in search/chat.
+2. Open **People → Create group**, name it, select Account B, and create the group.
+3. Keep Account B open; the new group should appear without a manual refresh. Open it and exchange text messages.
+4. In the group, use **+** and select a small image, video, audio clip, or PDF/text file. Type a caption first if desired. Confirm Account B can see the attachment and that files over 25 MB are rejected.
+
+Photos and chat files use private Supabase buckets and expiring signed URLs. Supabase Free Storage is shared across the project; the app does not yet include a storage meter or old-media deletion screen.
 
 The profile forms only ask for a username; it is the name shown in chats and people search. To keep existing Supabase projects compatible, saving the username also mirrors it into the legacy `display_name` database column. No schema migration is needed for this UI change.
-
-## Meme image credit
-
-The Doge visual is a real photo titled **“LEGO 'Doge' meme (Free to use)”** by [Ochre Jelly](https://www.flickr.com/photos/14691188@N02/21527966829). Openverse lists it with the [Public Domain Mark 1.0](https://creativecommons.org/publicdomain/mark/1.0/); the app links to the source and shows the creator credit. The image is stored locally at `public/lego-doge-meme.jpg`; it is not AI-generated.
 
 ## Cloudflare deployment
 

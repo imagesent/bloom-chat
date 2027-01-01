@@ -222,22 +222,10 @@ function App() {
           <span className="brand-name">tropas</span>
         </a>
         <div className="story-copy">
-          <p className="eyebrow">THE GROUP CHAT IS ALIVE</p>
-          <h1>Much chat.<br /><em>Very online.</em></h1>
+          <p className="eyebrow">MESSAGING FOR YOUR PEOPLE</p>
+          <h1>Keep your<br /><em>people close.</em></h1>
+          <p>One place for real conversations, group chats, and the things you share.</p>
         </div>
-        <figure className="story-meme-card">
-          <figcaption className="story-meme-top">WHEN THE GROUP CHAT WAKES UP</figcaption>
-          <img src="/lego-doge-meme.jpg" alt="A real LEGO Doge meme photo by Ochre Jelly." />
-          <figcaption className="story-meme-bottom">WOW. MUCH CHAT. VERY ONLINE.</figcaption>
-        </figure>
-        <a
-          className="meme-credit"
-          href="https://www.flickr.com/photos/14691188@N02/21527966829"
-          target="_blank"
-          rel="noreferrer"
-        >
-          Photo: Ochre Jelly · Public Domain Mark 1.0
-        </a>
       </aside>
 
       <section className="form-panel">

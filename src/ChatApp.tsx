@@ -5,6 +5,7 @@ import { supabase } from './lib/supabase'
 type Theme = 'light' | 'dark'
 type View = 'chats' | 'people' | 'profile'
 type FriendshipStatus = 'pending' | 'accepted' | 'declined'
+type MessageType = 'text' | 'image' | 'video' | 'file'
 
 type Profile = {
   id: string
@@ -24,8 +25,10 @@ type Friendship = {
 
 type Conversation = {
   id: string
-  user_low: string
-  user_high: string
+  user_low: string | null
+  user_high: string | null
+  conversation_type: 'direct' | 'group'
+  name: string | null
   updated_at: string
 }
 
@@ -34,8 +37,13 @@ type Message = {
   conversation_id: string
   sender_id: string
   client_id: string
-  body: string
+  body: string | null
   created_at: string
+  message_type: MessageType
+  media_path: string | null
+  media_mime_type: string | null
+  media_name: string | null
+  media_size: number | null
 }
 
 type ChatAppProps = {
@@ -52,6 +60,16 @@ type ProfileDraft = {
   bio: string
 }
 
+const MAX_MEDIA_BYTES = 25 * 1024 * 1024
+const MAX_AVATAR_BYTES = 5 * 1024 * 1024
+
+const allowedMediaTypes = new Set([
+  'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/heif',
+  'video/mp4', 'video/webm', 'video/quicktime',
+  'audio/webm', 'audio/mpeg', 'audio/ogg', 'audio/mp4', 'audio/aac', 'audio/wav',
+  'application/pdf', 'text/plain',
+])
+
 function getErrorMessage(error: unknown): string {
   if (typeof error === 'object' && error !== null && 'message' in error) {
     const message = error.message
@@ -59,8 +77,9 @@ function getErrorMessage(error: unknown): string {
     if (
       code === '42P01' ||
       code === 'PGRST205' ||
+      code === 'PGRST202' ||
       (typeof message === 'string' &&
-        /friendships|conversations|messages|blocks|send_friend_request|respond_friend_request|cancel_friend_request|remove_friend|block_user|unblock_user|get_or_create_direct_conversation/i.test(message))
+        /friendships|conversations|conversation_members|messages|blocks|send_friend_request|respond_friend_request|cancel_friend_request|remove_friend|block_user|unblock_user|get_or_create_direct_conversation|create_group_conversation|chat-media|avatars|bucket not found/i.test(message))
     ) {
       return 'Chat setup is not installed yet. Follow the Supabase steps in the README, then reload Tropas.'
     }
@@ -86,11 +105,76 @@ function formatConversationTime(value: string): string {
 }
 
 function getPeerId(conversation: Conversation, userId: string): string {
+  if (conversation.conversation_type !== 'direct' || !conversation.user_low || !conversation.user_high) {
+    return ''
+  }
   return conversation.user_low === userId ? conversation.user_high : conversation.user_low
 }
 
-function Avatar({ name, className = '' }: { name: string; className?: string }) {
-  return <span className={`chat-avatar ${className}`} aria-hidden="true">{initials(name)}</span>
+function Avatar({ name, url, className = '' }: { name: string; url?: string; className?: string }) {
+  return (
+    <span className={`chat-avatar ${className}`} aria-hidden="true">
+      {url ? <img src={url} alt="" /> : initials(name)}
+    </span>
+  )
+}
+
+async function compressImage(file: File): Promise<File> {
+  if (!file.type.startsWith('image/') || file.type === 'image/gif') return file
+  const bitmap = await createImageBitmap(file)
+  const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+  const context = canvas.getContext('2d')
+  if (!context) {
+    bitmap.close()
+    throw new Error('This browser could not prepare the image for upload.')
+  }
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  bitmap.close()
+  const compressed = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', 0.82))
+  if (!compressed) throw new Error('This browser could not compress the image.')
+  if (compressed.size >= file.size) return file
+  const extension = compressed.type.split('/')[1] || 'webp'
+  const compressedName = `${file.name.replace(/\.[^.]+$/, '') || 'image'}.${extension}`
+  return new File([compressed], compressedName, { type: compressed.type, lastModified: Date.now() })
+}
+
+function MessageMedia({ message }: { message: Message }) {
+  const [url, setUrl] = useState('')
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (!supabase || !message.media_path) return
+    let active = true
+    void supabase.storage.from('chat-media').createSignedUrl(message.media_path, 3600)
+      .then(({ data, error: signedUrlError }) => {
+        if (!active) return
+        if (signedUrlError) {
+          setError(signedUrlError.message)
+          return
+        }
+        setUrl(data.signedUrl)
+      })
+      .catch((caught: unknown) => {
+        if (active) setError(getErrorMessage(caught))
+      })
+    return () => { active = false }
+  }, [message.media_path])
+
+  if (error) return <p className="media-error" role="alert">Could not load attachment: {error}</p>
+  if (!url) return <span className="media-loading">Loading attachment…</span>
+  if (message.message_type === 'image') {
+    return <a href={url} target="_blank" rel="noreferrer"><img className="message-image" src={url} alt={message.media_name ?? 'Image attachment'} loading="lazy" /></a>
+  }
+  if (message.message_type === 'video') {
+    return <video className="message-video" src={url} controls preload="metadata" />
+  }
+  if (message.media_mime_type?.startsWith('audio/')) {
+    return <audio className="message-audio" src={url} controls preload="metadata" />
+  }
+  return <a className="message-file" href={url} target="_blank" rel="noreferrer">{message.media_name ?? 'Download attachment'}</a>
 }
 
 function ChatApp({
@@ -108,6 +192,8 @@ function ChatApp({
     bio: '',
   })
   const [profiles, setProfiles] = useState<Record<string, Profile>>({})
+  const [avatarUrls, setAvatarUrls] = useState<Record<string, string>>({})
+  const [membersByConversation, setMembersByConversation] = useState<Record<string, string[]>>({})
   const [friendships, setFriendships] = useState<Friendship[]>([])
   const [blockedUsers, setBlockedUsers] = useState<string[]>([])
   const [conversations, setConversations] = useState<Conversation[]>([])
@@ -124,10 +210,15 @@ function ChatApp({
   const [searchResults, setSearchResults] = useState<Profile[]>([])
   const [searchMessage, setSearchMessage] = useState('')
   const [draftMessage, setDraftMessage] = useState('')
+  const [groupName, setGroupName] = useState('')
+  const [groupMemberIds, setGroupMemberIds] = useState<string[]>([])
+  const [groupFormOpen, setGroupFormOpen] = useState(false)
+  const [uploadingMedia, setUploadingMedia] = useState(false)
   const [error, setError] = useState('')
   const [messageError, setMessageError] = useState('')
   const [realtimeStatus, setRealtimeStatus] = useState('CONNECTING')
   const messagesEndRef = useRef<HTMLDivElement>(null)
+  const mediaInputRef = useRef<HTMLInputElement>(null)
   const pendingMessageRef = useRef<{ body: string; clientId: string } | null>(null)
   const conversationsRef = useRef<Conversation[]>([])
 
@@ -141,6 +232,18 @@ function ChatApp({
     if (profileError) throw profileError
     if (!data) throw new Error('Your profile could not be found. Sign out and sign in again.')
     setProfile(data as Profile)
+    if (data.avatar_url) {
+      const { data: avatar, error: avatarError } = await supabase
+        .storage.from('avatars').createSignedUrl(data.avatar_url, 3600)
+      if (avatarError) throw avatarError
+      setAvatarUrls((current) => ({ ...current, [userId]: avatar.signedUrl }))
+    } else {
+      setAvatarUrls((current) => {
+        const next = { ...current }
+        delete next[userId]
+        return next
+      })
+    }
     setProfileDraft({
       username: data.username ?? '',
       bio: data.bio ?? '',
@@ -157,7 +260,7 @@ function ChatApp({
         .order('updated_at', { ascending: false }),
       supabase
         .from('conversations')
-        .select('id,user_low,user_high,updated_at')
+        .select('id,user_low,user_high,conversation_type,name,updated_at')
         .order('updated_at', { ascending: false }),
       supabase
         .from('blocks')
@@ -176,32 +279,61 @@ function ChatApp({
     setConversations(nextConversations)
     setBlockedUsers(nextBlockedUsers)
 
+    const conversationIds = nextConversations.map((conversation) => conversation.id)
+    const nextMembersByConversation: Record<string, string[]> = {}
+    if (conversationIds.length > 0) {
+      const { data: memberRows, error: memberError } = await supabase
+        .from('conversation_members')
+        .select('conversation_id,user_id')
+        .in('conversation_id', conversationIds)
+      if (memberError) throw memberError
+      for (const member of memberRows ?? []) {
+        const list = nextMembersByConversation[member.conversation_id] ?? []
+        list.push(member.user_id)
+        nextMembersByConversation[member.conversation_id] = list
+      }
+    }
+    setMembersByConversation(nextMembersByConversation)
+
     const peerIds = new Set<string>()
     for (const friendship of nextFriendships) {
       peerIds.add(friendship.user_low === userId ? friendship.user_high : friendship.user_low)
     }
-    for (const conversation of nextConversations) peerIds.add(getPeerId(conversation, userId))
+    for (const memberIds of Object.values(nextMembersByConversation)) {
+      for (const memberId of memberIds) {
+        if (memberId !== userId) peerIds.add(memberId)
+      }
+    }
     for (const blockedUserId of nextBlockedUsers) peerIds.add(blockedUserId)
 
     const profileMap: Record<string, Profile> = {}
+    const nextAvatarUrls: Record<string, string> = {}
     if (peerIds.size > 0) {
       const { data: peerProfiles, error: peersError } = await supabase
         .from('profiles')
         .select('id,username,avatar_url,bio')
         .in('id', [...peerIds])
       if (peersError) throw peersError
-      for (const peerProfile of (peerProfiles ?? []) as Profile[]) profileMap[peerProfile.id] = peerProfile
+      for (const peerProfile of (peerProfiles ?? []) as Profile[]) {
+        profileMap[peerProfile.id] = peerProfile
+        if (peerProfile.avatar_url) {
+          const { data: avatar, error: avatarError } = await supabase
+            .storage.from('avatars').createSignedUrl(peerProfile.avatar_url, 3600)
+          if (avatarError) throw avatarError
+          nextAvatarUrls[peerProfile.id] = avatar.signedUrl
+        }
+      }
     }
     setProfiles(profileMap)
+    setAvatarUrls((current) => ({ ...current, ...nextAvatarUrls }))
 
-    const conversationIds = nextConversations.map((conversation) => conversation.id)
     if (conversationIds.length === 0) {
       setLatestMessages({})
       return
     }
     const { data: recentMessages, error: messagesError } = await supabase
       .from('messages')
-      .select('id,conversation_id,sender_id,client_id,body,created_at')
+      .select('id,conversation_id,sender_id,client_id,body,created_at,message_type,media_path,media_mime_type,media_name,media_size')
       .in('conversation_id', conversationIds)
       .order('created_at', { ascending: false })
       .limit(500)
@@ -237,6 +369,12 @@ function ChatApp({
       .channel(`tropas-space:${userId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'friendships' }, () => {
         void loadSocialData().catch((caught: unknown) => setError(getErrorMessage(caught)))
+      })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'conversation_members' }, (payload) => {
+        const newMember = payload.new as { user_id?: string }
+        if (newMember.user_id === userId) {
+          void loadSocialData().catch((caught: unknown) => setError(getErrorMessage(caught)))
+        }
       })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (payload) => {
         const newMessage = payload.new as Message
@@ -279,7 +417,7 @@ function ChatApp({
       try {
         const { data, error: messagesError } = await client
           .from('messages')
-          .select('id,conversation_id,sender_id,client_id,body,created_at')
+          .select('id,conversation_id,sender_id,client_id,body,created_at,message_type,media_path,media_mime_type,media_name,media_size')
           .eq('conversation_id', activeConversationId)
           .order('created_at', { ascending: true })
           .limit(100)
@@ -309,8 +447,9 @@ function ChatApp({
     () => conversations.find((conversation) => conversation.id === activeConversationId) ?? null,
     [activeConversationId, conversations],
   )
-  const activePeerId = activeConversation ? getPeerId(activeConversation, userId) : null
+  const activePeerId = activeConversation?.conversation_type === 'direct' ? getPeerId(activeConversation, userId) : null
   const activePeer = activePeerId ? profiles[activePeerId] : null
+  const activeConversationIsGroup = activeConversation?.conversation_type === 'group'
   const acceptedFriendships = friendships.filter((friendship) => friendship.status === 'accepted')
   const incomingRequests = friendships.filter(
     (friendship) => friendship.status === 'pending' && friendship.requested_by !== userId,
@@ -339,7 +478,17 @@ function ChatApp({
         .neq('id', userId)
         .limit(12)
       if (searchError) throw searchError
-      setSearchResults((data ?? []) as Profile[])
+      const results = (data ?? []) as Profile[]
+      const resultAvatarUrls: Record<string, string> = {}
+      for (const result of results) {
+        if (!result.avatar_url) continue
+        const { data: avatar, error: avatarError } = await supabase
+          .storage.from('avatars').createSignedUrl(result.avatar_url, 3600)
+        if (avatarError) throw avatarError
+        resultAvatarUrls[result.id] = avatar.signedUrl
+      }
+      setAvatarUrls((current) => ({ ...current, ...resultAvatarUrls }))
+      setSearchResults(results)
       if (!data?.length) setSearchMessage('No users found. Check the username and try again.')
     } catch (caught) {
       setError(getErrorMessage(caught))
@@ -472,6 +621,44 @@ function ChatApp({
     }
   }
 
+  async function createGroup(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!supabase) return
+    setWorking(true)
+    setError('')
+    try {
+      const { data, error: createError } = await supabase.rpc('create_group_conversation', {
+        group_name: groupName,
+        member_user_ids: groupMemberIds,
+      })
+      if (createError) throw createError
+      if (!data) throw new Error('The group was not created. Try again.')
+      const newConversationId = data as string
+      setGroupName('')
+      setGroupMemberIds([])
+      setGroupFormOpen(false)
+      setView('chats')
+      setActiveConversationId(newConversationId)
+      await loadSocialData()
+    } catch (caught) {
+      setError(getErrorMessage(caught))
+    } finally {
+      setWorking(false)
+    }
+  }
+
+  function recordSentMessage(sentMessage: Message) {
+    setMessages((current) => current.some((message) => message.id === sentMessage.id)
+      ? current
+      : [...current, sentMessage])
+    setLatestMessages((current) => ({ ...current, [sentMessage.conversation_id]: sentMessage }))
+    setConversations((current) => current
+      .map((conversation) => conversation.id === sentMessage.conversation_id
+        ? { ...conversation, updated_at: sentMessage.created_at }
+        : conversation)
+      .sort((left, right) => right.updated_at.localeCompare(left.updated_at)))
+  }
+
   async function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!supabase || !activeConversationId) return
@@ -489,25 +676,153 @@ function ChatApp({
         target_conversation_id: activeConversationId,
         message_body: body,
         client_message_id: clientMessageId,
+        message_type: 'text',
+        media_path: null,
+        media_mime_type: null,
+        media_name: null,
+        media_size: null,
       })
       if (sendError) throw sendError
       const sentMessage = Array.isArray(data) ? data[0] as Message | undefined : undefined
       if (!sentMessage) throw new Error('Message was not confirmed. Try sending it again.')
-      setMessages((current) => current.some((message) => message.id === sentMessage.id)
-        ? current
-        : [...current, sentMessage])
-      setLatestMessages((current) => ({ ...current, [sentMessage.conversation_id]: sentMessage }))
-      setConversations((current) => current
-        .map((conversation) => conversation.id === sentMessage.conversation_id
-          ? { ...conversation, updated_at: sentMessage.created_at }
-          : conversation)
-        .sort((left, right) => right.updated_at.localeCompare(left.updated_at)))
+      recordSentMessage(sentMessage)
       if (pendingMessageRef.current?.clientId === clientMessageId) pendingMessageRef.current = null
       setDraftMessage('')
     } catch (caught) {
       setError(getErrorMessage(caught))
     } finally {
       setWorking(false)
+    }
+  }
+
+  async function sendMedia(file: File) {
+    if (!supabase || !activeConversationId) return
+    if (!allowedMediaTypes.has(file.type)) {
+      setError('Choose an image, MP4/WebM/QuickTime video, audio clip, PDF, or text file.')
+      return
+    }
+    setUploadingMedia(true)
+    setError('')
+    let uploadedPath: string | null = null
+    let uploadedSuccessfully = false
+    let sendAttempted = false
+    const clientMessageId = crypto.randomUUID()
+    try {
+      const uploadFile = await compressImage(file)
+      if (uploadFile.size > MAX_MEDIA_BYTES) {
+        throw new Error('Files must be 25 MB or smaller. Try a smaller file.')
+      }
+      const mediaType: MessageType = uploadFile.type.startsWith('image/')
+        ? 'image'
+        : uploadFile.type.startsWith('video/') ? 'video' : 'file'
+      const safeName = uploadFile.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-100) || 'attachment'
+      uploadedPath = `${activeConversationId}/${userId}/${crypto.randomUUID()}-${safeName}`
+      const { error: uploadError } = await supabase.storage.from('chat-media').upload(uploadedPath, uploadFile, {
+        contentType: uploadFile.type,
+        cacheControl: '3600',
+        upsert: false,
+      })
+      if (uploadError) throw uploadError
+      uploadedSuccessfully = true
+      sendAttempted = true
+      const { data, error: sendError } = await supabase.rpc('send_message', {
+        target_conversation_id: activeConversationId,
+        message_body: draftMessage.trim(),
+        client_message_id: clientMessageId,
+        message_type: mediaType,
+        media_path: uploadedPath,
+        media_mime_type: uploadFile.type,
+        media_name: uploadFile.name.slice(0, 255),
+        media_size: uploadFile.size,
+      })
+      if (sendError) throw sendError
+      const sentMessage = Array.isArray(data) ? data[0] as Message | undefined : undefined
+      if (!sentMessage) throw new Error('The file was uploaded, but the message was not confirmed.')
+      recordSentMessage(sentMessage)
+      setDraftMessage('')
+    } catch (caught) {
+      if (uploadedSuccessfully && uploadedPath && sendAttempted) {
+        const { data: existingMessage, error: lookupError } = await supabase
+          .from('messages')
+          .select('id,conversation_id,sender_id,client_id,body,created_at,message_type,media_path,media_mime_type,media_name,media_size')
+          .eq('sender_id', userId)
+          .eq('client_id', clientMessageId)
+          .maybeSingle()
+        if (lookupError) {
+          setError(`${getErrorMessage(caught)} The send status is uncertain; reload before trying again.`)
+          return
+        }
+        if (existingMessage) {
+          recordSentMessage(existingMessage as Message)
+          setDraftMessage('')
+          return
+        }
+      }
+      if (uploadedSuccessfully && uploadedPath) {
+        const { error: cleanupError } = await supabase.storage.from('chat-media').remove([uploadedPath])
+        if (cleanupError) {
+          setError(`${getErrorMessage(caught)} Uploaded-file cleanup also failed: ${cleanupError.message}`)
+          return
+        }
+      }
+      setError(getErrorMessage(caught))
+    } finally {
+      setUploadingMedia(false)
+    }
+  }
+
+  async function uploadAvatar(file: File) {
+    if (!supabase) return
+    if (!file.type.startsWith('image/') || !['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/heif'].includes(file.type)) {
+      setError('Profile photos must be a JPEG, PNG, WebP, GIF, or supported iPhone photo.')
+      return
+    }
+    if (file.size > MAX_MEDIA_BYTES) {
+      setError('Choose a profile photo smaller than 25 MB.')
+      return
+    }
+    setSavingProfile(true)
+    setError('')
+    let uploadedPath: string | null = null
+    try {
+      const avatarFile = await compressImage(file)
+      if (avatarFile.size > MAX_AVATAR_BYTES) throw new Error('The compressed profile photo is still over 5 MB.')
+      const extension = avatarFile.type === 'image/jpeg' ? 'jpg' : avatarFile.type.split('/')[1]
+      uploadedPath = `${userId}/${crypto.randomUUID()}.${extension}`
+      const { error: uploadError } = await supabase.storage.from('avatars').upload(uploadedPath, avatarFile, {
+        contentType: avatarFile.type,
+        cacheControl: '3600',
+        upsert: false,
+      })
+      if (uploadError) throw uploadError
+      const { data: signedAvatar, error: signedError } = await supabase
+        .storage.from('avatars').createSignedUrl(uploadedPath, 3600)
+      if (signedError) throw signedError
+      const { data, error: updateError } = await supabase
+        .from('profiles')
+        .update({ avatar_url: uploadedPath })
+        .eq('id', userId)
+        .select('id,username,avatar_url,bio')
+        .single()
+      if (updateError) throw updateError
+      setProfile(data as Profile)
+      setAvatarUrls((current) => ({ ...current, [userId]: signedAvatar.signedUrl }))
+      const previousPath = profile?.avatar_url
+      if (previousPath && previousPath !== uploadedPath) {
+        const { error: removeError } = await supabase.storage.from('avatars').remove([previousPath])
+        if (removeError) setError(`Photo updated, but the old file could not be removed: ${removeError.message}`)
+      }
+    } catch (caught) {
+      if (uploadedPath) {
+        const { error: cleanupError } = await supabase.storage.from('avatars').remove([uploadedPath])
+        if (cleanupError) {
+          setError(`${getErrorMessage(caught)} Uploaded-photo cleanup also failed: ${cleanupError.message}`)
+          return
+        }
+      }
+      setError(getErrorMessage(caught))
+    } finally {
+      setSavingProfile(false)
     }
   }
 
@@ -599,7 +914,7 @@ function ChatApp({
     const isBlocked = blockedUsers.includes(person.id)
     return (
       <article className="person-card" key={person.id}>
-        <Avatar name={person.username || ''} />
+        <Avatar name={person.username || ''} url={avatarUrls[person.id]} />
         <div className="person-info">
           <strong>@{person.username}</strong>
           {subtitle && <small>{subtitle}</small>}
@@ -699,7 +1014,7 @@ function ChatApp({
             {theme === 'light' ? '☾' : '☀'}
           </button>
           <button className="account-chip" type="button" onClick={() => setView('profile')} aria-label="Open your profile">
-            <Avatar name={profile.username || ''} />
+            <Avatar name={profile.username || ''} url={avatarUrls[userId]} />
             <span>@{profile.username}</span>
           </button>
           <button className="signout-link" type="button" onClick={() => void onSignOut()} disabled={signOutBusy}>
@@ -731,9 +1046,15 @@ function ChatApp({
               <div className="conversation-items">
                 {conversations.map((conversation) => {
                   const peerId = getPeerId(conversation, userId)
-                  const peer = profiles[peerId]
+                  const peer = peerId ? profiles[peerId] : undefined
                   const lastMessage = latestMessages[conversation.id]
-                  const name = peer?.username || 'Friend'
+                  const isGroup = conversation.conversation_type === 'group'
+                  const name = isGroup ? conversation.name || 'Group chat' : `@${peer?.username || 'friend'}`
+                  const preview = lastMessage
+                    ? lastMessage.body || (lastMessage.message_type === 'image' ? 'Image' : lastMessage.message_type === 'video' ? 'Video' : 'Attachment')
+                    : isGroup
+                      ? `${membersByConversation[conversation.id]?.length ?? 0} members`
+                      : `@${peer?.username ?? 'friend'}`
                   return (
                     <button
                       className={`conversation-item ${activeConversationId === conversation.id ? 'selected' : ''}`}
@@ -741,10 +1062,10 @@ function ChatApp({
                       type="button"
                       onClick={() => setActiveConversationId(conversation.id)}
                     >
-                      <Avatar name={name} />
+                      <Avatar name={name} url={peerId ? avatarUrls[peerId] : undefined} />
                       <span className="conversation-item-copy">
-                        <span className="conversation-item-top"><strong>@{name}</strong><time>{lastMessage ? formatConversationTime(lastMessage.created_at) : ''}</time></span>
-                        <span className="conversation-preview">{lastMessage?.body ?? `@${peer?.username ?? 'friend'}`}</span>
+                        <span className="conversation-item-top"><strong>{name}</strong><time>{lastMessage ? formatConversationTime(lastMessage.created_at) : ''}</time></span>
+                        <span className="conversation-preview">{preview}</span>
                       </span>
                     </button>
                   )
@@ -755,13 +1076,19 @@ function ChatApp({
         )}
 
         <section className="chat-main">
-          {view === 'chats' && activeConversation && activePeer && (
+          {view === 'chats' && activeConversation && (activeConversationIsGroup || activePeer) && (
             <>
               <header className="conversation-header">
                 <button className="mobile-back" type="button" onClick={() => setActiveConversationId(null)} aria-label="Back to chats">←</button>
-                <Avatar name={activePeer.username || 'Friend'} />
-                <div><h2>@{activePeer.username || 'friend'}</h2></div>
-                <span className="conversation-header-note">Private chat</span>
+                <Avatar
+                  name={activeConversationIsGroup ? activeConversation.name || 'Group chat' : activePeer?.username || 'Friend'}
+                  url={activePeerId ? avatarUrls[activePeerId] : undefined}
+                />
+                <div>
+                  <h2>{activeConversationIsGroup ? activeConversation.name : `@${activePeer?.username || 'friend'}`}</h2>
+                  {activeConversationIsGroup && <p>{membersByConversation[activeConversation.id]?.length ?? 0} members</p>}
+                </div>
+                <span className="conversation-header-note">{activeConversationIsGroup ? 'Group chat' : 'Private chat'}</span>
               </header>
               <div className="message-scroll" aria-live="polite">
                 {loadingMessages ? (
@@ -775,23 +1102,57 @@ function ChatApp({
                     <p>Say hello to start chatting.</p>
                   </div>
                 ) : (
-                  messages.map((message) => (
-                    <article className={`message-row ${message.sender_id === userId ? 'message-own' : ''}`} key={message.id}>
-                      {message.sender_id !== userId && <Avatar name={activePeer.username || 'Friend'} className="message-avatar" />}
-                      <div className="message-bubble">
-                        <p>{message.body}</p>
-                        <time dateTime={message.created_at}>{formatTime(message.created_at)}</time>
-                      </div>
-                    </article>
-                  ))
+                  messages.map((message) => {
+                    const sender = profiles[message.sender_id]
+                    return (
+                      <article className={`message-row ${message.sender_id === userId ? 'message-own' : ''}`} key={message.id}>
+                        {message.sender_id !== userId && (
+                          <Avatar
+                            name={sender?.username || activePeer?.username || 'Friend'}
+                            url={avatarUrls[message.sender_id] ?? (activePeerId ? avatarUrls[activePeerId] : undefined)}
+                            className="message-avatar"
+                          />
+                        )}
+                        <div className="message-bubble">
+                          {activeConversationIsGroup && message.sender_id !== userId && <span className="message-sender-label">@{sender?.username || 'member'}</span>}
+                          {message.message_type !== 'text' && message.media_path && <MessageMedia message={message} />}
+                          {message.body && <p>{message.body}</p>}
+                          <time dateTime={message.created_at}>{formatTime(message.created_at)}</time>
+                        </div>
+                      </article>
+                    )
+                  })
                 )}
                 <div ref={messagesEndRef} />
               </div>
               {error && <p className="chat-inline-error" role="alert">{error}</p>}
+              {uploadingMedia && <p className="uploading-notice" role="status">Uploading attachment…</p>}
               <form className="message-composer" onSubmit={(event) => void sendMessage(event)}>
+                <input
+                  ref={mediaInputRef}
+                  className="sr-only"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif,video/mp4,video/webm,video/quicktime,audio/webm,audio/mpeg,audio/ogg,audio/mp4,audio/aac,audio/wav,application/pdf,text/plain"
+                  aria-label="Choose an image, video, audio clip, or file"
+                  onChange={(event) => {
+                    const file = event.currentTarget.files?.[0]
+                    event.currentTarget.value = ''
+                    if (file) void sendMedia(file)
+                  }}
+                />
+                <button
+                  className="attachment-button"
+                  type="button"
+                  onClick={() => mediaInputRef.current?.click()}
+                  disabled={working || uploadingMedia}
+                  aria-label="Attach image, video, audio, or file"
+                  title="Attach media"
+                >
+                  +
+                </button>
                 <textarea
                   aria-label="Write a message"
-                  placeholder={`Write to @${activePeer.username || 'your friend'}…`}
+                  placeholder={activeConversationIsGroup ? 'Write to the group…' : `Write to @${activePeer?.username || 'your friend'}…`}
                   value={draftMessage}
                   maxLength={4000}
                   rows={1}
@@ -804,25 +1165,15 @@ function ChatApp({
                   }}
                 />
                 <span className="composer-hint">Enter to send · Shift + Enter for a new line</span>
-                <button type="submit" disabled={working || !draftMessage.trim()} aria-label="Send message">↗</button>
+                <button type="submit" disabled={working || uploadingMedia || !draftMessage.trim()} aria-label="Send message">↗</button>
               </form>
             </>
           )}
 
           {view === 'chats' && !activeConversation && (
             <div className="chat-welcome">
-              <img className="chat-welcome-meme" src="/lego-doge-meme.jpg" alt="A real LEGO Doge meme photo." />
-              <p className="chat-welcome-caption" aria-label="Wow, much chat, very online">WOW. MUCH CHAT. VERY ONLINE.</p>
-            <a
-              className="chat-welcome-credit"
-              href="https://www.flickr.com/photos/14691188@N02/21527966829"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Photo: Ochre Jelly · Public Domain Mark 1.0
-            </a>
               <p className="eyebrow">TROPAS</p>
-              <h2>Group chat<br /><span>is alive.</span></h2>
+            <h2>Your chats<br /><span>live here.</span></h2>
               <p>Choose a chat or find your people.</p>
               <button className="people-primary" type="button" onClick={() => setView('people')}>Find people</button>
             </div>
@@ -834,8 +1185,50 @@ function ChatApp({
                 <p className="eyebrow">PEOPLE</p>
                 <h1>Find people.</h1>
                 <p>Search by username. Emails stay private.</p>
+                <button className="people-primary" type="button" onClick={() => setGroupFormOpen((open) => !open)}>
+                  {groupFormOpen ? 'Cancel group' : 'Create group'}
+                </button>
               </div>
               {error && <p className="chat-alert" role="alert">{error}</p>}
+              {groupFormOpen && (
+                <form className="group-form" onSubmit={(event) => void createGroup(event)}>
+                  <label htmlFor="group-name">Group name</label>
+                  <input
+                    id="group-name"
+                    value={groupName}
+                    maxLength={50}
+                    onChange={(event) => setGroupName(event.target.value)}
+                    placeholder="Weekend plans"
+                    required
+                  />
+                  <fieldset>
+                    <legend>Add friends</legend>
+                    {acceptedFriendships.length === 0 && <p>Add a friend before creating a group.</p>}
+                    {acceptedFriendships.map((friendship) => {
+                      const memberId = friendship.user_low === userId ? friendship.user_high : friendship.user_low
+                      const person = profiles[memberId]
+                      if (!person) return null
+                      const checked = groupMemberIds.includes(memberId)
+                      return (
+                        <label className="group-friend-option" key={memberId}>
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => setGroupMemberIds((current) => checked
+                              ? current.filter((id) => id !== memberId)
+                              : [...current, memberId])}
+                          />
+                          <Avatar name={person.username || ''} url={avatarUrls[memberId]} />
+                          <span>@{person.username}</span>
+                        </label>
+                      )
+                    })}
+                  </fieldset>
+                  <button className="people-primary" type="submit" disabled={working || !groupName.trim() || groupMemberIds.length === 0}>
+                    {working ? 'Creating…' : `Create group${groupMemberIds.length ? ` · ${groupMemberIds.length + 1} people` : ''}`}
+                  </button>
+                </form>
+              )}
               <form className="people-search" onSubmit={(event) => void searchPeople(event)}>
                 <label className="sr-only" htmlFor="people-search">Search usernames</label>
                 <span aria-hidden="true">@</span>
@@ -908,6 +1301,27 @@ function ChatApp({
                 <p>Your username helps friends find you. Your email stays private.</p>
               </div>
               {error && <p className="chat-alert" role="alert">{error}</p>}
+              <div className="profile-photo-controls">
+                <Avatar name={profile.username || ''} url={avatarUrls[userId]} className="profile-photo-preview" />
+                <div>
+                  <strong>Profile picture</strong>
+                  <p>JPG, PNG, WebP, GIF or iPhone photo · 25 MB upload max</p>
+                  <label className="people-quiet avatar-upload-button" htmlFor="profile-photo-upload">
+                    {savingProfile ? 'Uploading…' : 'Choose photo'}
+                  </label>
+                  <input
+                    className="sr-only"
+                    id="profile-photo-upload"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif"
+                    onChange={(event) => {
+                      const file = event.currentTarget.files?.[0]
+                      event.currentTarget.value = ''
+                      if (file) void uploadAvatar(file)
+                    }}
+                  />
+                </div>
+              </div>
               <form className="profile-form profile-form-panel" onSubmit={(event) => void saveProfile(event)}>
                 <label htmlFor="edit-username">Username</label>
                 <div className="username-input"><span>@</span><input
