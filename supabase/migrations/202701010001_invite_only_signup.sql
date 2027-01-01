@@ -123,8 +123,7 @@ begin
   end if;
 
   update public.invites
-  set redeemed_at = now(),
-      redeemed_by = new.id
+  set redeemed_at = now()
   where code_hash = md5(lower(provided_code))
     and redeemed_at is null
     and expires_at > now();
