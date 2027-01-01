@@ -31,6 +31,8 @@ The existing Tropas accounts, profiles, friendships, direct chats, group chats, 
 - [ ] Phase 6 — Voice and video calls
 - [ ] Phase 7 — Notifications (PWA foundation moved forward; push notifications remain here)
 - [ ] Phase 8 — Design polish, security review, and final testing
+  - [x] Visual redesign of sign-in, messaging, people, and profile screens; responsive monochrome navigation.
+  - [ ] Security review and end-to-end testing remain.
 
 ## Free services and current limits
 

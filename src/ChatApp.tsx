@@ -1328,7 +1328,11 @@ function ChatApp({
             aria-current={view === 'chats' ? 'page' : undefined}
             title="Chats"
           >
-            <span aria-hidden="true">✦</span><span className="space-rail-label">Chats</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M5 5.5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7l-5.5 3v-3H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2Z" />
+              <path d="M8 10h8M8 14h5" />
+            </svg>
+            <span className="space-rail-label">Chats</span>
           </button>
           <button
             className={`space-rail-button ${view === 'people' ? 'active' : ''}`}
@@ -1338,7 +1342,11 @@ function ChatApp({
             aria-current={view === 'people' ? 'page' : undefined}
             title="People"
           >
-            <span aria-hidden="true">@</span><span className="space-rail-label">People</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <circle cx="9" cy="8" r="3.25" />
+              <path d="M3.5 19v-1.25a5.5 5.5 0 0 1 11 0V19zM16 5.5a3.25 3.25 0 0 1 0 6.5M17 14a4.5 4.5 0 0 1 3.5 4.4V19h-3" />
+            </svg>
+            <span className="space-rail-label">People</span>
             {incomingRequests.length > 0 && <span className="space-rail-count">{incomingRequests.length}</span>}
           </button>
           <button
@@ -1349,7 +1357,11 @@ function ChatApp({
             aria-current={view === 'profile' ? 'page' : undefined}
             title="Profile"
           >
-            <span aria-hidden="true">◉</span><span className="space-rail-label">Profile</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <circle cx="12" cy="8" r="3.5" />
+              <path d="M4.5 20a7.5 7.5 0 0 1 15 0z" />
+            </svg>
+            <span className="space-rail-label">Profile</span>
           </button>
         </nav>
 
@@ -1357,8 +1369,8 @@ function ChatApp({
           <aside className={`conversation-list ${activeConversation ? 'conversation-list-mobile-hidden' : ''}`} aria-label="Your chats">
             <div className="conversation-list-heading">
               <div>
-                <p className="eyebrow">YOUR CREW</p>
-                <h1>Hangouts</h1>
+                <p className="eyebrow">YOUR INBOX</p>
+                <h1>Messages</h1>
               </div>
               <button className="new-chat-button" type="button" onClick={() => setView('people')} aria-label="Find a friend to chat with">＋</button>
             </div>
