@@ -35,10 +35,10 @@ function App() {
     try {
       const savedTheme = window.localStorage.getItem('tropas-theme')
         ?? window.localStorage.getItem('bloom-theme')
-      return savedTheme === 'dark' ? 'dark' : 'light'
+      return savedTheme === 'light' ? 'light' : 'dark'
     } catch (storageError) {
       console.warn('Tropas could not read the saved theme preference:', storageError)
-      return 'light'
+      return 'dark'
     }
   })
 

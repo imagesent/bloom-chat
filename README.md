@@ -4,7 +4,7 @@ Tropas is a messaging app for your crew with Supabase sign-in, username profiles
 
 ## Hangout rebuild progress
 
-- [ ] Phase 1 — Invite-only signup (migration and two-account check required before release)
+- [x] Phase 1 — Invite-only signup UI and migration implemented (apply migration and complete the two-account check before release)
 - [ ] Phase 2 — Private server, channels, DMs, and message interactions
 - [ ] Phase 3 — Profiles, status, colors, and online presence
 - [ ] Phase 4 — Private compressed photo/GIF/video sharing
@@ -127,7 +127,7 @@ After applying the media migration and the invite-only migration, apply `supabas
 
 The chat initially loads the newest 50 messages. Use **Load older messages** when you need history; it fetches another page and preserves your scroll position. Images are lazy-loaded, while attachments use private signed URLs. The storage meter is only an indicator; it does not delete media or guarantee a live organization-wide quota figure.
 
-## Test Phase 2 and 3 with two accounts
+## Test the friend and direct-chat foundation with two accounts
 
 1. Use two different email addresses that can receive messages. If you have not configured custom SMTP, add both addresses as members of your Supabase organization first; the built-in mailer cannot send to arbitrary addresses.
 2. Open Tropas in a normal browser window and create/verify/sign in to Account A. Set a username in the profile setup screen.
@@ -137,7 +137,7 @@ The chat initially loads the newest 50 messages. Use **Load older messages** whe
 6. In Account A, open **People** and select **Message** next to Account B. Send a text; it should appear in Account B in real time.
 7. Test a sign-out and sign-in on both accounts.
 
-These phases provide username profiles, friend-request send/cancel/accept/decline, unfriend/block/unblock, and one-to-one text messaging. QR/invite links, reports, message editing/reactions, calls, and push notifications are not implemented yet.
+This tests username profiles, friend-request send/cancel/accept/decline, unfriend/block/unblock, and one-to-one text messaging. Invite links are covered in the earlier invite-only signup steps. Channels, message editing/reactions, calls, and push notifications are not implemented yet.
 
 ## Test photos, attachments, and group chat
 
@@ -148,7 +148,7 @@ After applying migration 3, sign in with two accounts that are already friends:
 3. Keep Account B open; the new group should appear without a manual refresh. Open it and exchange text messages.
 4. In the group, use **+** and select a small image, video, audio clip, or PDF/text file. Type a caption first if desired. Confirm Account B can see the attachment and that files over 25 MB are rejected.
 
-Photos and chat files use private Supabase buckets and expiring signed URLs. Supabase Free Storage is shared across the project; the app does not yet include a storage meter or old-media deletion screen.
+Photos and chat files use private Supabase buckets and expiring signed URLs. After applying the storage-usage migration, the Profile screen shows aggregate project storage use. Supabase Free Storage is shared across projects; deleting old media from Tropas is not implemented yet.
 
 The profile forms only ask for a username; it is the name shown in chats and people search. To keep existing Supabase projects compatible, saving the username also mirrors it into the legacy `display_name` database column. No schema migration is needed for this UI change.
 

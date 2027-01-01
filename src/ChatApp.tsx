@@ -138,9 +138,17 @@ function getPeerId(conversation: Conversation, userId: string): string {
 }
 
 function Avatar({ name, url, className = '' }: { name: string; url?: string; className?: string }) {
+  const [failedUrl, setFailedUrl] = useState('')
+
+  useEffect(() => {
+    setFailedUrl('')
+  }, [url])
+
   return (
     <span className={`chat-avatar ${className}`} aria-hidden="true">
-      {url ? <img src={url} alt="" /> : initials(name)}
+      {url && failedUrl !== url
+        ? <img src={url} alt="" onError={() => setFailedUrl(url)} />
+        : initials(name)}
     </span>
   )
 }

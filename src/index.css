@@ -600,7 +600,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   --paper: #26222d;
   --field: #1b1922;
   --accent: #ffd34e;
-  --accent-strong: #c8baff;
+  --accent-strong: #ffe18a;
 }
 
 .story-panel { background: linear-gradient(145deg, #6558bf, #4c438d 70%, #392f70); }
@@ -760,3 +760,29 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   .attachment-button { width: 31px; height: 31px; }
   .message-image, .message-video { max-width: min(270px, 70vw); }
 }
+
+.profile-view .people-heading > p:last-child,
+.profile-photo-controls p,
+.invite-panel-heading p,
+.storage-usage-caption,
+.profile-security { font-size: 12px; line-height: 1.55; }
+.profile-photo-controls strong,
+.invite-panel-heading h2 { font-size: 15px; }
+.profile-view .profile-form label { font-size: 13px; }
+.profile-view .username-input,
+.profile-view .username-input input,
+.profile-view .profile-form textarea { font-size: 14px; }
+.profile-view .people-primary,
+.profile-view .people-quiet { min-height: 40px; font-size: 12px; }
+.people-search input { font-size: 14px; }
+.person-info strong { font-size: 14px; }
+.person-info > span, .person-info small, .person-info p,
+.people-note { font-size: 12px; line-height: 1.5; }
+.people-primary, .people-quiet { min-height: 40px; font-size: 12px; }
+.chat-nav button { font-size: 13px; }
+.conversation-item-top strong { font-size: 14px; }
+.conversation-item-top time { font-size: 11px; }
+.conversation-preview { font-size: 12px; }
+.message-bubble p { font-size: 14px; }
+.message-composer textarea { font-size: 14px; }
+.composer-hint { font-size: 10px; }
