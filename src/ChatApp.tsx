@@ -64,8 +64,11 @@ type ChatAppProps = {
   theme: Theme
   passwordUpdated: boolean
   signOutBusy: boolean
+  wallpaperActive: boolean
+  wallpaperError: string
   onToggleTheme: () => void
   onSignOut: () => Promise<void>
+  onSaveWallpaper: (file: File | null) => Promise<void>
 }
 
 type ProfileDraft = {
@@ -260,8 +263,11 @@ function ChatApp({
   theme,
   passwordUpdated,
   signOutBusy,
+  wallpaperActive,
+  wallpaperError,
   onToggleTheme,
   onSignOut,
+  onSaveWallpaper,
 }: ChatAppProps) {
   const userId = session.user.id
   const [profile, setProfile] = useState<Profile | null>(null)
@@ -294,6 +300,7 @@ function ChatApp({
   const [groupMemberIds, setGroupMemberIds] = useState<string[]>([])
   const [groupFormOpen, setGroupFormOpen] = useState(false)
   const [uploadingMedia, setUploadingMedia] = useState(false)
+  const [savingWallpaper, setSavingWallpaper] = useState(false)
   const [inviteRecords, setInviteRecords] = useState<InviteRecord[]>([])
   const [inviteUrl, setInviteUrl] = useState('')
   const [activeInviteId, setActiveInviteId] = useState<string | null>(null)
@@ -306,6 +313,7 @@ function ChatApp({
   const [realtimeStatus, setRealtimeStatus] = useState('CONNECTING')
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const messageScrollRef = useRef<HTMLDivElement>(null)
+  const wallpaperInputRef = useRef<HTMLInputElement>(null)
   const pendingScrollRestoreRef = useRef<{ height: number; top: number } | null>(null)
   const activeConversationIdRef = useRef<string | null>(activeConversationId)
   const mediaInputRef = useRef<HTMLInputElement>(null)
@@ -1219,6 +1227,15 @@ function ChatApp({
     )
   }
 
+  async function handleWallpaperSelection(file: File | null) {
+    setSavingWallpaper(true)
+    try {
+      await onSaveWallpaper(file)
+    } finally {
+      setSavingWallpaper(false)
+    }
+  }
+
   if (loading) {
     return (
       <main className="chat-loading">
@@ -1475,10 +1492,10 @@ function ChatApp({
 
           {view === 'chats' && !activeConversation && (
             <div className="chat-welcome">
-              <p className="eyebrow">TROPAS</p>
-            <h2>Your chats<br /><span>live here.</span></h2>
-              <p>Choose a chat or find your people.</p>
-              <button className="people-primary" type="button" onClick={() => setView('people')}>Find people</button>
+              <p className="eyebrow">TARA, TROPA</p>
+              <h2>Usap tayo,<br /><span>tropa.</span></h2>
+              <p>Pili ka ng chat, o hanap ng kausap.</p>
+              <button className="people-primary" type="button" onClick={() => setView('people')}>Find your people</button>
             </div>
           )}
 
@@ -1625,6 +1642,45 @@ function ChatApp({
                   />
                 </div>
               </div>
+              <section className="wallpaper-panel" aria-labelledby="wallpaper-title">
+                <div className="wallpaper-panel-copy">
+                  <h2 id="wallpaper-title">Background image</h2>
+                  <p>Personalize your view. Your image is resized on this device and stays in this browser—not uploaded to Tropas.</p>
+                </div>
+                <input
+                  ref={wallpaperInputRef}
+                  className="sr-only"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  aria-label="Choose a background image"
+                  onChange={(event) => {
+                    const file = event.currentTarget.files?.[0] ?? null
+                    event.currentTarget.value = ''
+                    if (file) void handleWallpaperSelection(file)
+                  }}
+                />
+                <div className="wallpaper-panel-actions">
+                  <button
+                    className="people-primary"
+                    type="button"
+                    onClick={() => wallpaperInputRef.current?.click()}
+                    disabled={savingWallpaper}
+                  >
+                    {savingWallpaper ? 'Preparing…' : wallpaperActive ? 'Change image' : 'Choose image'}
+                  </button>
+                  {wallpaperActive && (
+                    <button
+                      className="people-quiet"
+                      type="button"
+                      onClick={() => void handleWallpaperSelection(null)}
+                      disabled={savingWallpaper}
+                    >
+                      Remove image
+                    </button>
+                  )}
+                </div>
+                {wallpaperError && <p className="wallpaper-error" role="alert">{wallpaperError}</p>}
+              </section>
               <form className="profile-form profile-form-panel" onSubmit={(event) => void saveProfile(event)}>
                 <label htmlFor="edit-username">Username</label>
                 <div className="username-input"><span>@</span><input

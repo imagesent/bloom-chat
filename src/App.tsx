@@ -1,7 +1,8 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import ChatApp from './ChatApp'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
+import { loadWallpaper, prepareWallpaper, saveWallpaper as persistWallpaper } from './lib/wallpaper'
 
 type AuthMode = 'login' | 'signup' | 'reset'
 
@@ -23,6 +24,12 @@ function App() {
   const [recoveringPassword, setRecoveringPassword] = useState(false)
   const [newPassword, setNewPassword] = useState('')
   const [passwordUpdated, setPasswordUpdated] = useState(false)
+  const [wallpaperUrl, setWallpaperUrl] = useState('')
+  const [wallpaperError, setWallpaperError] = useState('')
+  const wallpaperUrlRef = useRef('')
+  const wallpaperRevisionRef = useRef(0)
+  const sessionUserIdRef = useRef<string | null>(null)
+  sessionUserIdRef.current = session?.user.id ?? null
   const [authMode, setAuthMode] = useState<AuthMode>(inviteCodeFromUrl ? 'signup' : 'login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -42,14 +49,51 @@ function App() {
     }
   })
 
+  function replaceWallpaper(blob: Blob | null) {
+    const nextUrl = blob ? URL.createObjectURL(blob) : ''
+    if (wallpaperUrlRef.current) URL.revokeObjectURL(wallpaperUrlRef.current)
+    wallpaperUrlRef.current = nextUrl
+    setWallpaperUrl(nextUrl)
+  }
+
   useEffect(() => {
     document.documentElement.dataset.theme = theme
+    document.documentElement.style.setProperty(
+      '--user-wallpaper',
+      wallpaperUrl ? `url("${wallpaperUrl}")` : 'none',
+    )
     try {
       window.localStorage.setItem('tropas-theme', theme)
     } catch (storageError) {
       console.warn('Tropas could not save the theme preference:', storageError)
     }
-  }, [theme])
+  }, [theme, wallpaperUrl])
+
+  useEffect(() => {
+    let active = true
+    const revision = wallpaperRevisionRef.current
+    if (!session) {
+      replaceWallpaper(null)
+      setWallpaperError('')
+      return () => { active = false }
+    }
+
+    replaceWallpaper(null)
+    setWallpaperError('')
+    void loadWallpaper(session.user.id).then((wallpaper) => {
+      if (active && wallpaperRevisionRef.current === revision) replaceWallpaper(wallpaper)
+    }).catch((caught: unknown) => {
+      if (active) {
+        console.error('Tropas could not load the saved background:', caught)
+        setWallpaperError(caught instanceof Error ? caught.message : 'Could not load the saved background.')
+      }
+    })
+    return () => { active = false }
+  }, [session?.user.id])
+
+  useEffect(() => () => {
+    if (wallpaperUrlRef.current) URL.revokeObjectURL(wallpaperUrlRef.current)
+  }, [])
 
   useEffect(() => {
     if (!inviteCodeFromUrl) return
@@ -150,6 +194,23 @@ function App() {
     setBusy(false)
   }
 
+  async function changeWallpaper(file: File | null) {
+    const userId = session?.user.id
+    if (!userId) return
+    setWallpaperError('')
+    try {
+      const wallpaper = file ? await prepareWallpaper(file) : null
+      await persistWallpaper(userId, wallpaper)
+      wallpaperRevisionRef.current += 1
+      if (sessionUserIdRef.current === userId) replaceWallpaper(wallpaper)
+    } catch (caught) {
+      console.error('Tropas could not save the selected background:', caught)
+      if (sessionUserIdRef.current === userId) {
+        setWallpaperError(caught instanceof Error ? caught.message : 'Could not save the background on this device.')
+      }
+    }
+  }
+
   async function handlePasswordUpdate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!supabase) return
@@ -232,8 +293,11 @@ function App() {
         theme={theme}
         passwordUpdated={passwordUpdated}
         signOutBusy={busy}
+        wallpaperActive={Boolean(wallpaperUrl)}
+        wallpaperError={wallpaperError}
         onToggleTheme={() => setTheme(theme === 'light' ? 'dark' : 'light')}
         onSignOut={signOut}
+        onSaveWallpaper={changeWallpaper}
       />
     )
   }

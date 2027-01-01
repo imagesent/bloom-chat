@@ -152,6 +152,8 @@ Photos and chat files use private Supabase buckets and expiring signed URLs. Aft
 
 The profile forms only ask for a username; it is the name shown in chats and people search. To keep existing Supabase projects compatible, saving the username also mirrors it into the legacy `display_name` database column. No schema migration is needed for this UI change.
 
+The app has black (dark) and white (light) themes. The Profile screen also lets each account choose a personal background image. Tropas resizes JPG, PNG, or WebP files on-device (up to 1920×1080) and saves the result in that browser's local IndexedDB. Backgrounds are not uploaded or synced to Supabase, so they do not use project storage or egress; changing browsers or clearing browser data removes that local preference.
+
 ## Cloudflare deployment
 
 The existing URL from the deployment log (`*.workers.dev`) is a Cloudflare Worker serving the built website files. That is why a website can appear there, even though the project type is **Worker**, not **Pages**. You do not need to delete it. The requested long-term target is Pages; to create that separately:
