@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from './lib/supabase'
 
@@ -28,6 +28,12 @@ type InviteRecord = {
   created_at: string
   expires_at: string
   redeemed_at: string | null
+}
+
+type StorageUsage = {
+  used_bytes: number
+  quota_bytes: number
+  object_count: number
 }
 
 type Conversation = {
@@ -69,6 +75,7 @@ type ProfileDraft = {
 
 const MAX_MEDIA_BYTES = 25 * 1024 * 1024
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024
+const MESSAGE_PAGE_SIZE = 50
 
 const allowedMediaTypes = new Set([
   'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/heif',
@@ -86,7 +93,7 @@ function getErrorMessage(error: unknown): string {
       code === 'PGRST205' ||
       code === 'PGRST202' ||
       (typeof message === 'string' &&
-        /friendships|conversations|conversation_members|messages|blocks|invites|is_signup_invite_valid|create_invite|revoke_invite|send_friend_request|respond_friend_request|cancel_friend_request|remove_friend|block_user|unblock_user|get_or_create_direct_conversation|create_group_conversation|chat-media|avatars|bucket not found/i.test(message))
+        /friendships|conversations|conversation_members|messages|blocks|invites|get_project_storage_usage|is_signup_invite_valid|create_invite|revoke_invite|send_friend_request|respond_friend_request|cancel_friend_request|remove_friend|block_user|unblock_user|get_or_create_direct_conversation|create_group_conversation|chat-media|avatars|bucket not found/i.test(message))
     ) {
       return 'Chat setup is not installed yet. Follow the Supabase steps in the README, then reload Tropas.'
     }
@@ -109,6 +116,18 @@ function formatConversationTime(value: string): string {
   const today = new Date()
   if (date.toDateString() === today.toDateString()) return formatTime(value)
   return date.toLocaleDateString([], { month: 'short', day: 'numeric' })
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  const units = ['KB', 'MB', 'GB', 'TB']
+  let value = bytes
+  let unitIndex = -1
+  do {
+    value /= 1024
+    unitIndex += 1
+  } while (value >= 1024 && unitIndex < units.length - 1)
+  return `${value.toFixed(1)} ${units[unitIndex]}`
 }
 
 function getPeerId(conversation: Conversation, userId: string): string {
@@ -207,6 +226,8 @@ function ChatApp({
   const [latestMessages, setLatestMessages] = useState<Record<string, Message>>({})
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null)
   const [messages, setMessages] = useState<Message[]>([])
+  const [hasOlderMessages, setHasOlderMessages] = useState(false)
+  const [loadingOlderMessages, setLoadingOlderMessages] = useState(false)
   const [view, setView] = useState<View>('chats')
   const [loading, setLoading] = useState(true)
   const [loadingMessages, setLoadingMessages] = useState(false)
@@ -226,13 +247,19 @@ function ChatApp({
   const [activeInviteId, setActiveInviteId] = useState<string | null>(null)
   const [inviteBusy, setInviteBusy] = useState(false)
   const [inviteCopied, setInviteCopied] = useState(false)
+  const [storageUsage, setStorageUsage] = useState<StorageUsage | null>(null)
+  const [storageUsageBusy, setStorageUsageBusy] = useState(false)
   const [error, setError] = useState('')
   const [messageError, setMessageError] = useState('')
   const [realtimeStatus, setRealtimeStatus] = useState('CONNECTING')
   const messagesEndRef = useRef<HTMLDivElement>(null)
+  const messageScrollRef = useRef<HTMLDivElement>(null)
+  const pendingScrollRestoreRef = useRef<{ height: number; top: number } | null>(null)
+  const activeConversationIdRef = useRef<string | null>(activeConversationId)
   const mediaInputRef = useRef<HTMLInputElement>(null)
   const pendingMessageRef = useRef<{ body: string; clientId: string } | null>(null)
   const conversationsRef = useRef<Conversation[]>([])
+  activeConversationIdRef.current = activeConversationId
 
   const loadInvites = useCallback(async () => {
     if (!supabase) throw new Error('Supabase is not configured.')
@@ -245,6 +272,31 @@ function ChatApp({
     const rows = (data ?? []) as InviteRecord[]
     setInviteRecords(rows)
     return rows
+  }, [])
+
+  const loadStorageUsage = useCallback(async () => {
+    if (!supabase) throw new Error('Supabase is not configured.')
+    setStorageUsageBusy(true)
+    try {
+      const { data, error: usageError } = await supabase.rpc('get_project_storage_usage')
+      if (usageError) throw usageError
+      const row = Array.isArray(data) ? data[0] : data
+      if (
+        !row
+        || typeof row.used_bytes !== 'number'
+        || typeof row.quota_bytes !== 'number'
+        || typeof row.object_count !== 'number'
+      ) {
+        throw new Error('Supabase returned an invalid storage-usage result.')
+      }
+      setStorageUsage({
+        used_bytes: row.used_bytes,
+        quota_bytes: row.quota_bytes,
+        object_count: row.object_count,
+      })
+    } finally {
+      setStorageUsageBusy(false)
+    }
   }, [])
 
   const loadProfile = useCallback(async () => {
@@ -393,6 +445,11 @@ function ChatApp({
   }, [loadInvites, view])
 
   useEffect(() => {
+    if (view !== 'profile') return
+    void loadStorageUsage().catch((caught: unknown) => setError(getErrorMessage(caught)))
+  }, [loadStorageUsage, view])
+
+  useEffect(() => {
     const client = supabase
     if (!client || loading || !profile?.username) return
     const channel = client
@@ -435,6 +492,8 @@ function ChatApp({
     const client = supabase
     if (!client || !activeConversationId) {
       setMessages([])
+      setHasOlderMessages(false)
+      setLoadingOlderMessages(false)
       setLoadingMessages(false)
       setMessageError('')
       return
@@ -450,13 +509,16 @@ function ChatApp({
           .select('id,conversation_id,sender_id,client_id,body,created_at,message_type,media_path,media_mime_type,media_name,media_size')
           .eq('conversation_id', activeConversationId)
           .order('created_at', { ascending: true })
-          .limit(100)
+          .order('id', { ascending: true })
+          .limit(MESSAGE_PAGE_SIZE + 1)
         if (!active) return
         if (messagesError) {
           setMessageError(getErrorMessage(messagesError))
           return
         }
-        setMessages((data ?? []) as Message[])
+        const page = (data ?? []) as Message[]
+        setHasOlderMessages(page.length > MESSAGE_PAGE_SIZE)
+        setMessages(page.slice(0, MESSAGE_PAGE_SIZE))
       } catch (caught) {
         if (active) setMessageError(getErrorMessage(caught))
       } finally {
@@ -469,7 +531,16 @@ function ChatApp({
     }
   }, [activeConversationId])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const scrollPosition = pendingScrollRestoreRef.current
+    if (scrollPosition) {
+      const scrollContainer = messageScrollRef.current
+      if (scrollContainer) {
+        scrollContainer.scrollTop = scrollContainer.scrollHeight - scrollPosition.height + scrollPosition.top
+      }
+      pendingScrollRestoreRef.current = null
+      return
+    }
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
   }, [messages, activeConversationId])
 
@@ -487,6 +558,45 @@ function ChatApp({
   const outgoingRequests = friendships.filter(
     (friendship) => friendship.status === 'pending' && friendship.requested_by === userId,
   )
+
+  async function loadOlderMessages() {
+    if (!supabase || !activeConversationId || !messages.length || loadingOlderMessages) return
+    const requestedConversationId = activeConversationId
+    const oldestMessage = messages[0]
+    const scrollContainer = messageScrollRef.current
+    setLoadingOlderMessages(true)
+    setMessageError('')
+    try {
+      const { data, error: olderError } = await supabase
+        .from('messages')
+        .select('id,conversation_id,sender_id,client_id,body,created_at,message_type,media_path,media_mime_type,media_name,media_size')
+        .eq('conversation_id', requestedConversationId)
+        .or(`created_at.lt.${oldestMessage.created_at},and(created_at.eq.${oldestMessage.created_at},id.lt.${oldestMessage.id})`)
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
+        .limit(MESSAGE_PAGE_SIZE + 1)
+      if (olderError) throw olderError
+      if (activeConversationIdRef.current !== requestedConversationId) return
+      const page = (data ?? []) as Message[]
+      setHasOlderMessages(page.length > MESSAGE_PAGE_SIZE)
+      const olderMessages = page.slice(0, MESSAGE_PAGE_SIZE).reverse()
+      if (olderMessages.length > 0) {
+        if (scrollContainer) {
+          pendingScrollRestoreRef.current = {
+            height: scrollContainer.scrollHeight,
+            top: scrollContainer.scrollTop,
+          }
+        }
+        setMessages((current) => [...olderMessages, ...current])
+      }
+    } catch (caught) {
+      if (activeConversationIdRef.current === requestedConversationId) {
+        setMessageError(getErrorMessage(caught))
+      }
+    } finally {
+      setLoadingOlderMessages(false)
+    }
+  }
 
   async function searchPeople(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -1177,7 +1287,17 @@ function ChatApp({
                 </div>
                 <span className="conversation-header-note">{activeConversationIsGroup ? 'Group chat' : 'Private chat'}</span>
               </header>
-              <div className="message-scroll" aria-live="polite">
+              <div className="message-scroll" aria-live="polite" ref={messageScrollRef}>
+                {hasOlderMessages && !loadingMessages && (
+                  <button
+                    className="load-older-messages"
+                    type="button"
+                    onClick={() => void loadOlderMessages()}
+                    disabled={loadingOlderMessages}
+                  >
+                    {loadingOlderMessages ? 'Loading older messages…' : 'Load older messages'}
+                  </button>
+                )}
                 {loadingMessages ? (
                   <div className="message-empty"><span className="loading-pulse" /> Loading your conversation…</div>
                 ) : messageError ? (
@@ -1476,6 +1596,44 @@ function ChatApp({
                     <p className="invite-empty">No active invites. Share a link with someone you know.</p>
                   )}
                 </div>
+              </section>
+              <section className="storage-usage-panel" aria-labelledby="storage-usage-title">
+                <div className="invite-panel-heading">
+                  <div>
+                    <h2 id="storage-usage-title">Project storage</h2>
+                    <p>Project total; the Free allowance may be shared with other projects.</p>
+                  </div>
+                  <button
+                    className="people-quiet"
+                    type="button"
+                    onClick={() => void loadStorageUsage().catch((caught: unknown) => setError(getErrorMessage(caught)))}
+                    disabled={storageUsageBusy}
+                  >
+                    {storageUsageBusy ? 'Checking…' : 'Refresh'}
+                  </button>
+                </div>
+                {storageUsage ? (
+                  <>
+                    <div className="storage-usage-label">
+                      <strong>{formatBytes(storageUsage.used_bytes)}</strong>
+                      <span>of {formatBytes(storageUsage.quota_bytes)}</span>
+                    </div>
+                    <progress
+                      className="storage-usage-progress"
+                      value={Math.min(storageUsage.used_bytes, storageUsage.quota_bytes)}
+                      max={storageUsage.quota_bytes}
+                      aria-label={`${formatBytes(storageUsage.used_bytes)} of ${formatBytes(storageUsage.quota_bytes)} storage used`}
+                    />
+                    <p className="storage-usage-caption">
+                      {storageUsage.object_count.toLocaleString()} stored files across the project.
+                      {storageUsage.used_bytes >= storageUsage.quota_bytes && ' Free storage limit reached.'}
+                    </p>
+                  </>
+                ) : (
+                  <p className="storage-usage-caption">
+                    {storageUsageBusy ? 'Checking project storage…' : 'Storage usage is not available yet.'}
+                  </p>
+                )}
               </section>
               <div className="profile-security">
                 <span className="status-dot" />

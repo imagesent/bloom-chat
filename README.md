@@ -13,6 +13,14 @@ Tropas is a messaging app for your crew with Supabase sign-in, username profiles
 
 The existing Tropas accounts, profiles, friendships, direct chats, group chats, and media are the foundation for this rebuild. Schema changes are additive; existing data is not removed.
 
+### Cost, privacy, and egress requirements
+
+- Keep the client on the Supabase publishable key only. A service-role/secret key must never be in Vite environment variables, browser code, or Git.
+- Enable RLS on every new user-data table. Channel and DM reads/writes must check membership in database policies or trusted server functions, not only in React. Keep Storage buckets private and enforce object access through `storage.objects` RLS policies tied to the same membership checks.
+- Use the existing Supabase Storage project for photos and videos. Compress supported still images in the browser, cap video/file sizes, and display project storage use against the Free plan's 1 GB quota without exposing object names or private file metadata.
+- For lower egress, create appropriately sized thumbnails, lazy-load media, cache stable objects safely, and query messages in pages (load older history only when requested/needed). Do not download full video or image bytes just to render a chat list.
+- Keep database backups local by default using the script below. Back up before schema changes; a database dump does not contain Storage object bytes.
+
 ## Existing app foundation
 
 - [x] Phase 1 — Setup, authentication, PWA shell, and first deployment
@@ -33,6 +41,7 @@ The app is designed around the free tiers. As checked against the providers' off
 - Cloudflare Pages Free currently allows 500 builds/month and 20,000 files per site: [Pages limits](https://developers.cloudflare.com/pages/platform/limits/).
 - Cloudflare TURN is free only when used with Cloudflare Realtime SFU. Standalone TURN is currently $0.05 per real-time GB outbound, so calls will need a genuinely free relay option or an explicitly approved free-tier architecture before being enabled: [Cloudflare TURN pricing and limits](https://developers.cloudflare.com/realtime/turn/).
 - Supabase Free projects and Cloudflare Pages can be used without a paid subscription. Do not select paid add-ons or plans when setting up accounts.
+- Keep media small: Supabase Free has a shared 1 GB Storage quota and 5 GB egress quota. Channel membership and private bucket RLS are mandatory; the client uses only the publishable key, never a service-role key.
 
 ## Requirements
 
@@ -60,6 +69,23 @@ The app is designed around the free tiers. As checked against the providers' off
 10. Create an account with an email address belonging to a member of the Supabase organization while using Supabase's built-in mailer. Confirm the email from your inbox, then sign in. The built-in mailer is limited as described above; configure a free custom SMTP provider before testing with unrelated addresses or inviting people.
 
 To stop the development server, focus its terminal and press **Ctrl+C**.
+
+## Back up the database (free, local copy)
+
+Supabase Free does not include automatic database backups. This script uses PostgreSQL's `pg_dump` and creates a verified custom-format dump only on your computer. It does not upload the backup, use an Edge Function, or require a paid service.
+
+1. Install PostgreSQL command-line tools if `pg_dump` and `pg_restore` are not already available in a new VS Code terminal. The official Windows installer is at [postgresql.org/download/windows](https://www.postgresql.org/download/windows/); only the client tools are needed for this script.
+2. In the Supabase dashboard, open the project **Connect** dialog and select the **Session pooler** connection details if the direct database host is unreachable on your network. Keep the Supabase dashboard private.
+3. In VS Code, choose **Terminal → New Terminal** and run:
+
+   ```powershell
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\backup-supabase.ps1
+   ```
+
+4. Enter the host, port, database name, and username exactly as shown in the Connect dialog. Enter the database password at the secure prompt; it is not echoed or saved in the repository. The command's `ExecutionPolicy Bypass` applies to this process only and does not change your Windows policy. The script creates a timestamped `.dump` under `backups\`, verifies it with `pg_restore --list`, restricts the folder to your Windows account, and removes its temporary password file.
+5. Copy the resulting dump to a private, separately secured drive if you need an off-device backup. The database archive contains private account and message data; do not email it or commit it to Git.
+
+The database dump includes schema, rows, and Storage metadata, but **not the actual photo/video object bytes** stored by Supabase Storage. Back those files up separately before depending on media recovery. To restore, use `pg_restore` only into a separate empty test project/database first; never restore over the live Tropas database as a casual test. Back up before applying schema migrations.
 
 ## Invite-only sign-up (hangout rebuild phase 1)
 
@@ -93,7 +119,13 @@ Apply this migration after the friends/direct-chat migration above:
 3. Paste the SQL into the Supabase editor and click **Run**. It adds group membership, server-checked group creation, private `avatars` and `chat-media` buckets, and storage/message RLS policies.
 4. Reload Tropas. Open **Profile → Choose photo** to upload an avatar. In a conversation, use **+** to attach an image, video, audio clip, PDF, or text file. In **People**, choose **Create group**, enter a name, select accepted friends, and create it.
 
-The app compresses still images when the browser can make a smaller WebP copy. GIFs retain animation; videos are not transcoded and must already be 25 MB or smaller. Chat attachments are capped at 25 MB; profile-photo uploads can be up to 25 MB before compression and the stored result is capped at 5 MB. Supabase Free has a shared 1 GB Storage quota; these features do not require a paid API or plan. The server limits group creation to five per hour and groups to 20 members. The group creator is the initial admin; adding/removing members, leaving groups, group-photo changes, and storage usage/deletion tools are not included yet.
+The app compresses still images when the browser can make a smaller WebP copy. GIFs retain animation; videos are not transcoded and must already be 25 MB or smaller. Chat attachments are capped at 25 MB; profile-photo uploads can be up to 25 MB before compression and the stored result is capped at 5 MB. Supabase Free has a 1 GB Storage allowance; these features do not require a paid API or plan. The server limits group creation to five per hour and groups to 20 members. The group creator is the initial admin; adding/removing members, leaving groups, and group-photo changes are not included yet.
+
+## Storage usage and loading older messages
+
+After applying the media migration and the invite-only migration, apply `supabase/migrations/202701010002_storage_usage.sql` in **SQL Editor → New query**. It adds a signed-in-only RPC that returns only aggregate project storage bytes and object count; it does not expose bucket names, object paths, or file metadata. Refresh the **Profile → Project storage** meter to see the current project's bytes against the Free-plan 1 GB allowance. Other projects in the Supabase organization may also consume that shared allowance and are not included in this project's meter.
+
+The chat initially loads the newest 50 messages. Use **Load older messages** when you need history; it fetches another page and preserves your scroll position. Images are lazy-loaded, while attachments use private signed URLs. The storage meter is only an indicator; it does not delete media or guarantee a live organization-wide quota figure.
 
 ## Test Phase 2 and 3 with two accounts
 
