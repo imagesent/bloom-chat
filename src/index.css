@@ -748,6 +748,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .message-file { display: inline-flex; max-width: 280px; overflow-wrap: anywhere; color: var(--accent-strong); font-size: 11px; text-decoration: underline; }
 .media-loading, .media-error, .message-sender-label { display: block; margin-bottom: 5px; color: var(--muted); font-size: 9px; }
 .media-error { color: #a53652; }
+.media-retry { margin-left: 7px; padding: 2px 6px; border: 1px solid currentColor; border-radius: 6px; color: inherit; background: transparent; font-size: inherit; }
+.media-retry:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .message-sender-label { font-weight: 700; }
 @media (max-width: 650px) {
   .profile-photo-controls { margin-bottom: 12px; }

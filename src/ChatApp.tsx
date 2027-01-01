@@ -170,6 +170,7 @@ async function compressImage(file: File): Promise<File> {
 function MessageMedia({ message }: { message: Message }) {
   const [url, setUrl] = useState('')
   const [error, setError] = useState('')
+  const [refreshVersion, setRefreshVersion] = useState(0)
 
   useEffect(() => {
     if (!supabase || !message.media_path) return
@@ -187,18 +188,61 @@ function MessageMedia({ message }: { message: Message }) {
         if (active) setError(getErrorMessage(caught))
       })
     return () => { active = false }
-  }, [message.media_path])
+  }, [message.media_path, refreshVersion])
 
-  if (error) return <p className="media-error" role="alert">Could not load attachment: {error}</p>
+  if (error) {
+    return (
+      <div className="media-error" role="alert">
+        <span>Could not load attachment: {error}</span>
+        <button
+          className="media-retry"
+          type="button"
+          onClick={() => {
+            setError('')
+            setUrl('')
+            setRefreshVersion((version) => version + 1)
+          }}
+        >
+          Refresh link
+        </button>
+      </div>
+    )
+  }
   if (!url) return <span className="media-loading">Loading attachment…</span>
   if (message.message_type === 'image') {
-    return <a href={url} target="_blank" rel="noreferrer"><img className="message-image" src={url} alt={message.media_name ?? 'Image attachment'} loading="lazy" /></a>
+    return (
+      <a href={url} target="_blank" rel="noreferrer">
+        <img
+          className="message-image"
+          src={url}
+          alt={message.media_name ?? 'Image attachment'}
+          loading="lazy"
+          onError={() => setError('The private image link expired or the file is unavailable.')}
+        />
+      </a>
+    )
   }
   if (message.message_type === 'video') {
-    return <video className="message-video" src={url} controls preload="metadata" />
+    return (
+      <video
+        className="message-video"
+        src={url}
+        controls
+        preload="metadata"
+        onError={() => setError('The private video link expired or the file is unavailable.')}
+      />
+    )
   }
   if (message.media_mime_type?.startsWith('audio/')) {
-    return <audio className="message-audio" src={url} controls preload="metadata" />
+    return (
+      <audio
+        className="message-audio"
+        src={url}
+        controls
+        preload="metadata"
+        onError={() => setError('The private audio link expired or the file is unavailable.')}
+      />
+    )
   }
   return <a className="message-file" href={url} target="_blank" rel="noreferrer">{message.media_name ?? 'Download attachment'}</a>
 }
