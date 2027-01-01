@@ -603,6 +603,13 @@ function ChatApp({
   const activePeerId = activeConversation?.conversation_type === 'direct' ? getPeerId(activeConversation, userId) : null
   const activePeer = activePeerId ? profiles[activePeerId] : null
   const activeConversationIsGroup = activeConversation?.conversation_type === 'group'
+  const activeMemberIds = useMemo(() => {
+    if (!activeConversation) return []
+    const memberIds = activeConversationIsGroup
+      ? membersByConversation[activeConversation.id] ?? []
+      : activePeerId ? [userId, activePeerId] : [userId]
+    return [...new Set(memberIds)]
+  }, [activeConversation, activeConversationIsGroup, activePeerId, membersByConversation, userId])
   const acceptedFriendships = friendships.filter((friendship) => friendship.status === 'accepted')
   const incomingRequests = friendships.filter(
     (friendship) => friendship.status === 'pending' && friendship.requested_by !== userId,
@@ -1184,6 +1191,34 @@ function ChatApp({
     )
   }
 
+  function conversationItem(conversation: Conversation) {
+    const peerId = getPeerId(conversation, userId)
+    const peer = peerId ? profiles[peerId] : undefined
+    const lastMessage = latestMessages[conversation.id]
+    const isGroup = conversation.conversation_type === 'group'
+    const name = isGroup ? conversation.name || 'Group chat' : `@${peer?.username || 'friend'}`
+    const preview = lastMessage
+      ? lastMessage.body || (lastMessage.message_type === 'image' ? 'Image' : lastMessage.message_type === 'video' ? 'Video' : 'Attachment')
+      : isGroup
+        ? `${membersByConversation[conversation.id]?.length ?? 0} members`
+        : `@${peer?.username ?? 'friend'}`
+
+    return (
+      <button
+        className={`conversation-item ${activeConversationId === conversation.id ? 'selected' : ''}`}
+        key={conversation.id}
+        type="button"
+        onClick={() => setActiveConversationId(conversation.id)}
+      >
+        <Avatar name={name} url={peerId ? avatarUrls[peerId] : undefined} />
+        <span className="conversation-item-copy">
+          <span className="conversation-item-top"><strong>{name}</strong><time>{lastMessage ? formatConversationTime(lastMessage.created_at) : ''}</time></span>
+          <span className="conversation-preview">{preview}</span>
+        </span>
+      </button>
+    )
+  }
+
   if (loading) {
     return (
       <main className="chat-loading">
@@ -1241,20 +1276,9 @@ function ChatApp({
     <main className="chat-app">
       <header className="chat-topbar">
         <a className="brand-lockup chat-brand" href="/" aria-label="Tropas home">
-        <span className="tropas-mark-letter tropas-mark-small" aria-hidden="true">T</span>
-        <span className="brand-name">tropas</span>
+          <span className="tropas-mark-letter tropas-mark-small" aria-hidden="true">T</span>
+          <span className="brand-name">tropas</span>
         </a>
-        <nav className="chat-nav" aria-label="Main navigation">
-          <button className={view === 'chats' ? 'active' : ''} type="button" onClick={() => setView('chats')}>
-            Chats <span className="nav-count">{conversations.length || ''}</span>
-          </button>
-          <button className={view === 'people' ? 'active' : ''} type="button" onClick={() => setView('people')}>
-            People {incomingRequests.length > 0 && <span className="nav-count">{incomingRequests.length}</span>}
-          </button>
-          <button className={view === 'profile' ? 'active' : ''} type="button" onClick={() => setView('profile')}>
-            Profile
-          </button>
-        </nav>
         <div className="chat-account">
           <span className={`realtime-indicator ${realtimeStatus === 'SUBSCRIBED' ? 'is-live' : ''}`} title={realtimeStatus === 'SUBSCRIBED' ? 'Realtime connected' : 'Connecting to realtime'}>
             <span />{realtimeStatus === 'SUBSCRIBED' ? 'Live' : 'Connecting'}
@@ -1273,12 +1297,50 @@ function ChatApp({
       </header>
 
       <div className={`chat-workspace ${view !== 'chats' ? 'chat-workspace-single' : ''} ${view === 'chats' && activeConversation ? 'chat-workspace-open' : ''} ${view === 'chats' && !activeConversation ? 'chat-workspace-list' : ''}`}>
+        <nav className="space-rail" aria-label="Tropas navigation">
+          <a className="space-rail-home" href="/" aria-label="Tropas home" title="Tropas home">
+            <span aria-hidden="true">T</span>
+          </a>
+          <span className="space-rail-divider" />
+          <button
+            className={`space-rail-button ${view === 'chats' ? 'active' : ''}`}
+            type="button"
+            onClick={() => setView('chats')}
+            aria-label="Chats"
+            aria-current={view === 'chats' ? 'page' : undefined}
+            title="Chats"
+          >
+            <span aria-hidden="true">✦</span><span className="space-rail-label">Chats</span>
+          </button>
+          <button
+            className={`space-rail-button ${view === 'people' ? 'active' : ''}`}
+            type="button"
+            onClick={() => setView('people')}
+            aria-label="People"
+            aria-current={view === 'people' ? 'page' : undefined}
+            title="People"
+          >
+            <span aria-hidden="true">@</span><span className="space-rail-label">People</span>
+            {incomingRequests.length > 0 && <span className="space-rail-count">{incomingRequests.length}</span>}
+          </button>
+          <button
+            className={`space-rail-button ${view === 'profile' ? 'active' : ''}`}
+            type="button"
+            onClick={() => setView('profile')}
+            aria-label="Profile"
+            aria-current={view === 'profile' ? 'page' : undefined}
+            title="Profile"
+          >
+            <span aria-hidden="true">◉</span><span className="space-rail-label">Profile</span>
+          </button>
+        </nav>
+
         {view === 'chats' && (
           <aside className={`conversation-list ${activeConversation ? 'conversation-list-mobile-hidden' : ''}`} aria-label="Your chats">
             <div className="conversation-list-heading">
               <div>
-                <p className="eyebrow">CHATS</p>
-                <h1>Messages</h1>
+                <p className="eyebrow">YOUR CREW</p>
+                <h1>Hangouts</h1>
               </div>
               <button className="new-chat-button" type="button" onClick={() => setView('people')} aria-label="Find a friend to chat with">＋</button>
             </div>
@@ -1293,32 +1355,14 @@ function ChatApp({
               </div>
             ) : (
               <div className="conversation-items">
-                {conversations.map((conversation) => {
-                  const peerId = getPeerId(conversation, userId)
-                  const peer = peerId ? profiles[peerId] : undefined
-                  const lastMessage = latestMessages[conversation.id]
-                  const isGroup = conversation.conversation_type === 'group'
-                  const name = isGroup ? conversation.name || 'Group chat' : `@${peer?.username || 'friend'}`
-                  const preview = lastMessage
-                    ? lastMessage.body || (lastMessage.message_type === 'image' ? 'Image' : lastMessage.message_type === 'video' ? 'Video' : 'Attachment')
-                    : isGroup
-                      ? `${membersByConversation[conversation.id]?.length ?? 0} members`
-                      : `@${peer?.username ?? 'friend'}`
-                  return (
-                    <button
-                      className={`conversation-item ${activeConversationId === conversation.id ? 'selected' : ''}`}
-                      key={conversation.id}
-                      type="button"
-                      onClick={() => setActiveConversationId(conversation.id)}
-                    >
-                      <Avatar name={name} url={peerId ? avatarUrls[peerId] : undefined} />
-                      <span className="conversation-item-copy">
-                        <span className="conversation-item-top"><strong>{name}</strong><time>{lastMessage ? formatConversationTime(lastMessage.created_at) : ''}</time></span>
-                        <span className="conversation-preview">{preview}</span>
-                      </span>
-                    </button>
-                  )
-                })}
+                {conversations.some((conversation) => conversation.conversation_type === 'group') && (
+                  <p className="conversation-category">GROUP CHATS</p>
+                )}
+                {conversations.filter((conversation) => conversation.conversation_type === 'group').map(conversationItem)}
+                {conversations.some((conversation) => conversation.conversation_type === 'direct') && (
+                  <p className="conversation-category">DIRECT MESSAGES</p>
+                )}
+                {conversations.filter((conversation) => conversation.conversation_type === 'direct').map(conversationItem)}
               </div>
             )}
           </aside>
@@ -1694,6 +1738,32 @@ function ChatApp({
             </section>
           )}
         </section>
+
+        {view === 'chats' && activeConversation && (
+          <aside className="member-panel" aria-label="People in this chat">
+            <div className="member-panel-heading">
+              <p className="eyebrow">THE CREW</p>
+              <h2>{activeConversationIsGroup ? 'In this group' : 'In this chat'}</h2>
+              <span>{activeMemberIds.length} {activeMemberIds.length === 1 ? 'person' : 'people'}</span>
+            </div>
+            <div className="member-list">
+              {activeMemberIds.map((memberId) => {
+                const person = memberId === userId ? profile : profiles[memberId]
+                if (!person) return null
+                const name = person.username ? `@${person.username}` : '@friend'
+                return (
+                  <div className="member-item" key={memberId}>
+                    <Avatar name={person.username || ''} url={avatarUrls[memberId]} />
+                    <span className="member-item-copy">
+                      <strong>{name}</strong>
+                      <small>{memberId === userId ? 'You' : 'Member'}</small>
+                    </span>
+                  </div>
+                )
+              })}
+            </div>
+          </aside>
+        )}
       </div>
       <footer className="chat-footer">Tropas · your crew, in one place.</footer>
     </main>
